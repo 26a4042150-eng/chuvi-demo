@@ -1,0 +1,13 @@
+.venv/
+venv/
+.models/
+__pycache__/
+*.py[cod]
+*.log
+.env
+.env.*
+!.env.example
+gradio_cached_examples/
+.gradio/
+uploads/
+private_data/
