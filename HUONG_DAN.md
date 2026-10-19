@@ -37,11 +37,11 @@ Chỉ tới được bước này khi có đủ ba trường OCR. Người dùng
 
 Chụp bằng camera hoặc tải ảnh được phép dùng, một khuôn mặt chính diện, đủ sáng. DeepFace + OpenCV kiểm tra một mặt, MiniFASNet tạo tín hiệu chống giả mạo ảnh tĩnh. Điểm mô hình không phải xác suất người thật và chưa hiệu chuẩn cho nhóm khách hàng cụ thể.
 
-Ảnh mẫu là ảnh có sẵn, được kỳ vọng phải kiểm tra bổ sung. Một ảnh tĩnh hoặc một ảnh từ webcam không đủ chứng minh người dùng đang có mặt. Bản này chưa có video thử thách quay đầu ngẫu nhiên, nguồn camera tin cậy hoặc PAD đạt chứng nhận. Lỗi tải/chạy mô hình được ghi nhận chưa có kết quả, không tự cho đạt. Có thể đi tiếp để tổng hợp các thành phần còn lại, nhưng không được bỏ qua cảnh báo ở hồ sơ cuối.
+Ảnh mẫu là ảnh có sẵn, được kỳ vọng phải kiểm tra bổ sung. Một ảnh tĩnh hoặc một ảnh từ webcam không đủ chứng minh người dùng đang có mặt. Bản này chưa có video thử thách quay đầu ngẫu nhiên, nguồn camera tin cậy hoặc PAD đạt chứng nhận. Lỗi tải/chạy mô hình được ghi nhận chưa có kết quả, không tự cho đạt. Có thể đi sang bước so khớp để xem trạng thái, nhưng nếu không so khớp được hoặc điểm chưa trên 75% thì phải thử lại, không được sang bước 6.
 
 ### 5. So khớp khuôn mặt
 
-Đối chiếu khuôn mặt trên chính ảnh mặt trước với ảnh chân dung đã kiểm tra ở bước 4. Facenet512, khoảng cách cosine, ngưỡng mặc định 0.3. Thấp hơn ngưỡng nghĩa là mô hình coi là khớp; không phải phần trăm chắc chắn. Nếu thiếu/nhiều mặt hoặc công cụ lỗi thì ghi cần kiểm tra thêm.
+Đối chiếu khuôn mặt trên chính ảnh mặt trước với ảnh chân dung đã kiểm tra ở bước 4. Facenet512 vẫn tính khoảng cách cosine. ChủVí hiện quy đổi thành điểm tương đồng %: clip(100 × (1 − khoảng cách), 0, 100), làm tròn 2 chữ số. Đây là quy ước hiển thị và ra quyết định của bản mẫu, không phải xác suất xác minh đúng hay điểm của CVS. Chỉ điểm trên 75,00% mới báo khớp và mở bước tiếp theo; đúng 75,00% hoặc thấp hơn bắt chụp lại/so khớp lại. Ngưỡng mới thay thế ngưỡng khoảng cách 0.3 trước đây. Nếu thiếu/nhiều mặt hoặc công cụ lỗi thì yêu cầu thử lại.
 
 ### 6. Cảnh báo ChủVí
 
@@ -72,3 +72,4 @@ Trạng thái phiên ở RAM, có thời hạn 1 giờ khi dùng Gradio; không 
 - EasyOCR: https://www.jaided.ai/easyocr/documentation/
 
 Nếu tích hợp CVS thật cần tài khoản/quyền API và đồng ý riêng trước khi gửi ảnh sang nhà cung cấp. Bản này chưa gửi ảnh tới dịch vụ bên ngoài. Tham khảo tài liệu không đồng nghĩa đạt chất lượng hay chứng nhận của CVS.
+

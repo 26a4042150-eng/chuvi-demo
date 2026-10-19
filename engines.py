@@ -10,7 +10,7 @@ os.environ.setdefault('TF_NUM_INTEROP_THREADS', '1')
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
-from core import parse_fields
+from core import parse_fields, face_similarity
 cv2.setNumThreads(1)
 MODEL_DIR = Path(os.environ.get('CHUVI_MODEL_DIR', str(Path(__file__).resolve().parent / '.models')))
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
@@ -157,8 +157,8 @@ def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autoc
     # Detect/align just once; retain the single-face requirement.
     result=DeepFace.verify(img1_path=crops[0],img2_path=crops[1],model_name='Facenet512',
                            detector_backend='skip',enforce_detection=True,align=False,distance_metric='cosine')
-    return {'matched':bool(result['verified']),'distance':float(result['distance']),
-            'threshold':float(result['threshold']),'model':'Facenet512',
+    return {**face_similarity(result['distance']),'distance':float(result['distance']),
+            'library_distance_threshold':float(result['threshold']),'model':'Facenet512',
             'reference':'Ảnh chân dung riêng do người dùng cung cấp' if reference_path else 'Khuôn mặt trên ảnh giấy tờ'}
 
 

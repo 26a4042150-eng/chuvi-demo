@@ -34,3 +34,7 @@ Mỗi thành viên tạo nhánh riêng, commit/push và mở Pull Request về m
 ## Giới hạn
 
 Chưa xác thực giấy tờ thật/giả, chip NFC, dữ liệu dân cư, nguồn camera đáng tin cậy hay liveness/video chống deepfake đạt chuẩn. Passive PAD có thể nhận sai. Ngay cả khi mọi tín hiệu cục bộ thuận lợi, hồ sơ vẫn chờ xác minh bổ sung. Đây là bản thực hành, không phải hệ thống mở tài khoản ngân hàng.
+
+## Cập nhật điều kiện so khớp
+
+Điểm tương đồng được quy đổi từ khoảng cách cosine thành % (không phải xác suất xác minh đúng). Chỉ điểm trên 75,00% mới báo khớp; từ 75,00% trở xuống yêu cầu chụp lại và chặn bước tiếp theo. Xem công thức và giới hạn trong HUONG_DAN.md.

@@ -1,7 +1,20 @@
 import unittest
-from core import parse_fields, evaluate_rules, decision, YES, NO, UNKNOWN
+from core import parse_fields, evaluate_rules, decision, YES, NO, UNKNOWN, face_similarity
 
 class TestCore(unittest.TestCase):
+    def test_percent_is_display_score_and_strictly_above_75(self):
+        self.assertEqual(face_similarity(.1915)['similarity_percent'],80.85)
+        self.assertTrue(face_similarity(.2499)['matched'])
+        self.assertFalse(face_similarity(.25)['matched'])
+        self.assertFalse(face_similarity(.2501)['matched'])
+        self.assertFalse(face_similarity(.24999999)['matched'])
+
+    def test_score_range_and_invalid_distances(self):
+        self.assertEqual(face_similarity(0)['similarity_percent'],100)
+        self.assertEqual(face_similarity(2)['similarity_percent'],0)
+        for distance in [float('nan'),float('inf'),-1,3]:
+            with self.assertRaises(ValueError): face_similarity(distance)
+
     def test_unicode_labels(self):
         fields = parse_fields(['Họ và tên: NGUYỄN VĂN MẪU', 'Ngày sinh: 01/01/2000', 'Số định danh: 000000000000'])
         self.assertEqual(fields['Họ và tên'], 'NGUYỄN VĂN MẪU')

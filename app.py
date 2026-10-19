@@ -50,12 +50,15 @@ def matching_card(state):
     if not m:
         return box('Đối chiếu khuôn mặt','So sánh khuôn mặt trên mặt trước giấy tờ với ảnh chân dung đã dùng ở bước 4.')
     if m['status']=='error':
-        return box('Chưa so khớp được','Lỗi '+m.get('error','Unknown')+'. Không coi lỗi công cụ là khớp khuôn mặt.','Cần kiểm tra thêm','warn')
-    return (box('Hai ảnh khớp theo mô hình' if m['matched'] else 'Hai ảnh không khớp theo mô hình',
-                'Kết quả chỉ đối chiếu hai ảnh. Không thay thế kiểm tra người thật hay xác thực giấy tờ.',
-                'Đã đối chiếu' if m['matched'] else 'Cần kiểm tra thêm','done' if m['matched'] else 'warn')
-            +'<div class="detail-card">'+pairs([('Khoảng cách / Ngưỡng',f'{m["distance"]:.4f} / {m["threshold"]:.4f}'),('Thời gian',f'{m["seconds"]:.2f} giây')])
-            +'<p>Khoảng cách thấp hơn ngưỡng được mô hình coi là khớp; không quy đổi thành phần trăm chắc chắn.</p></div>')
+        return box('Chưa so khớp được — hãy thử lại','Lỗi '+m.get('error','Unknown')+'. Chụp lại ảnh rõ, chỉ một khuôn mặt rồi so khớp lại. Chưa thể tiếp tục.','Thử lại','warn')
+    passed=flow.matching_passes(m)
+    return (box('KHỚP KHUÔN MẶT' if passed else 'CHƯA KHỚP — HÃY THỬ LẠI',
+                'Điểm tương đồng đã trên 75%. Bạn có thể chuyển sang kiểm tra quyền chủ động.' if passed else
+                'Điểm tương đồng chưa trên 75%. Bấm Chụp lại chân dung, chụp chính diện đủ sáng; nếu ảnh trên giấy tờ mờ, quay lại bước giấy tờ. Chưa thể tiếp tục.',
+                'Khớp' if passed else 'Thử lại','done' if passed else 'warn')
+            +'<div class="detail-card">'+pairs([('Điểm tương đồng',f'{m["similarity_percent"]:.2f}%'),('Điều kiện khớp','Trên 75,00%'),('Thời gian',f'{m["seconds"]:.2f} giây')])
+            +'<p>Đây là điểm tương đồng quy đổi, không phải xác suất xác minh đúng danh tính.</p>'
+            +f'<details><summary>Cách tính điểm</summary><p>Điểm = 100 × (1 − khoảng cách cosine), giới hạn 0–100 và làm tròn 2 chữ số. Khoảng cách: {m["distance"]:.4f}. Đúng 75,00% vẫn yêu cầu thử lại. Không tương đương điểm của CVS.</p></details></div>')
 
 def summary_card(state):
     report=flow.public_report(state)
@@ -66,7 +69,7 @@ def summary_card(state):
           ('Đối chiếu thông tin','Người dùng đã đối chiếu' if checks['information_reviewed'] else 'Chưa đối chiếu'),
           ('Chống ảnh giả mạo','Chưa thấy tín hiệu' if checks['passive_pad_signal'] is True else 'Cần kiểm tra thêm'),
           ('Người thật đang hiện diện','Chưa xác nhận'),
-          ('So khớp khuôn mặt','Khớp theo mô hình' if checks['face_matched'] is True else 'Chưa khớp / chưa có kết quả'),
+          ('So khớp khuôn mặt',f'Khớp · {checks["face_similarity_percent"]:.2f}%' if checks['face_matched'] is True and checks['face_similarity_percent'] is not None else 'Chưa khớp / chưa có kết quả'),
           ('Giấy tờ thật, NFC, dữ liệu dân cư','Chưa tích hợp')]
     risk=report.get('rules') or {}
     reasons=''.join('<li>'+esc(reason)+'</li>' for reason in risk.get('reasons',[]))
@@ -171,7 +174,7 @@ def build_app():
                         next3=gr.Button('Tiếp tục so khớp →',variant='primary')
                 panels.append(p3)
                 with gr.Group(visible=False,elem_classes=["stage-panel"]) as p4:
-                    gr.Markdown('## So khớp khuôn mặt\nSo sánh khuôn mặt trên giấy tờ với chính ảnh chân dung ở bước trước. Không dùng ảnh đối chiếu khác thay ảnh giấy tờ.')
+                    gr.Markdown('## So khớp khuôn mặt\nSo sánh khuôn mặt trên giấy tờ với chính ảnh chân dung ở bước trước. Điểm tương đồng phải **trên 75%** mới được tiếp tục; từ 75% trở xuống cần thử lại. Đây không phải xác suất xác minh đúng danh tính.')
                     match_result=gr.HTML(matching_card(flow.fresh_session()))
                     process_match=gr.Button('So khớp giấy tờ và chân dung',variant='primary')
                     with gr.Row():
@@ -207,14 +210,15 @@ def build_app():
                 panels.append(p6)
                 with gr.Accordion('Bạn cần hỗ trợ ngay?',open=False):
                     gr.Markdown('Bạn có thể dừng ở bất kỳ bước nào. Không giao OTP/mật khẩu cho người khác. Liên hệ ngân hàng bằng ứng dụng, website hoặc số điện thoại chính thức bạn tự kiểm tra. ChủVí không gọi điện hay gửi hồ sơ của bạn cho bất kỳ ai.')
-        common=[session,nav,progress,notice]+panels+[doc_result,review_result,live_result,match_result,summary,report]
+        common=[session,nav,progress,notice]+panels+[doc_result,review_result,live_result,match_result,summary,report,next4]
         def draw(s,message=''):
             step=s['step']
             bar=f'<div class="progress-label"><b>{step+1:02d} · {esc(flow.STEPS[step])}</b><span>Bước {step+1} / 7</span></div><div class="progress-track"><i style="width:{(step+1)/7*100:.2f}%"></i></div>'
             warning=f'<div class="notice">{esc(message)}</div>' if message else ''
             return [s,sidebar(s),bar,warning]+[gr.update(visible=i==step) for i in range(7)]+[
                 document_card(s),document_card(s),portrait_card(s),matching_card(s),summary_card(s),
-                json.dumps(flow.public_report(s),ensure_ascii=False,indent=2) if step==6 else '']
+                json.dumps(flow.public_report(s),ensure_ascii=False,indent=2) if step==6 else '',
+                gr.update(interactive=flow.matching_passes(s.get('matching')))]
         def action(method):
             def callback(s,*args):
                 try:

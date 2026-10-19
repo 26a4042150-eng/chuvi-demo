@@ -24,3 +24,9 @@ Chưa benchmark căn cước thật của người dùng, nhiều loại thiết
 Một lượt đầu qua Gradio trên máy này mất khoảng 200 giây, lượt đã nạp mô hình khoảng 40 giây trên bộ mẫu cũ. Những số đó không phải cam kết hoặc benchmark của 2.0. Bản 2.0 tách bước, tránh chạy lại OCR khi chỉ thay câu hỏi và hiển thị thời gian mỗi công đoạn.
 
 Kiểm tra trực tiếp giao diện 2.0: chặn Bắt đầu khi chưa tích đồng ý; chặn chuyển Đối chiếu khi chưa OCR; nạp đủ hai phiếu mẫu; OCR trên giao diện đọc đúng ba trường (lượt đo 31.64 giây, không cam kết tốc độ); chuyển sang xác nhận thông tin và bước chân dung. Phiếu mẫu có thể được dùng để trình diễn mà không cần ảnh căn cước thật.
+
+## Quy tắc % mới
+
+Bổ sung kiểm thử chuyển đổi khoảng cách 0.1915 → điểm tương đồng quy ước 80.85%; khoảng cách 0.2499 → 75.01% được tiếp tục; 0.25 → 75.00% và 0.2501 → 74.99% bị chặn. Giá trị được làm tròn 2 chữ số trước khi so ngưỡng, nên hiển thị 75.00% không thể âm thầm được cho qua. Từ chối NaN, vô cực và khoảng cách không hợp lệ. Kiểm tra cả điều hướng sang bước 6 lẫn gửi tổng hợp trực tiếp để không bỏ qua điều kiện. Tổng hiện tại: 32 kiểm thử.
+
+Đây là thay đổi quy tắc của bản thực hành, không phải hiệu chuẩn độ chính xác hoặc ngưỡng của CVS. Các số đo mẫu trước đây là lịch sử kiểm tra mô hình, không phải xác suất danh tính đúng.

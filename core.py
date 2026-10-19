@@ -1,11 +1,28 @@
 """Pure parsing and transparent rules for the ChuVi classroom prototype."""
 import re
 import unicodedata
+import math
 from datetime import datetime
 
 YES = 'Có'
 NO = 'Không'
 UNKNOWN = 'Chưa rõ / Không muốn trả lời'
+
+MATCH_PERCENT_THRESHOLD = 75.0
+
+def face_similarity(distance):
+    """Display score, NOT a calibrated probability or another vendor's match score.
+
+    Clip cosine similarity to [0,1], express as percent, and use the same
+    two-decimal value for display and decision so 75.00% never silently passes.
+    """
+    distance = float(distance)
+    if not math.isfinite(distance) or not -1e-6 <= distance <= 2.000001:
+        raise ValueError('Khoảng cách khuôn mặt không hợp lệ.')
+    score = round(max(0.0, min(100.0, (1.0-distance)*100.0)), 2)
+    return {'similarity_percent':score,'similarity_threshold':MATCH_PERCENT_THRESHOLD,
+            'matched':score > MATCH_PERCENT_THRESHOLD,
+            'score_definition':'clip(100 * (1 - cosine_distance), 0, 100), rounded to 2 decimals; not a probability'}
 
 def fold(value):
     return ''.join(c for c in unicodedata.normalize('NFD', value)

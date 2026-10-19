@@ -6,14 +6,14 @@ from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
 import workflow as flow
-from core import YES,NO,UNKNOWN
-from app import build_app,document_card
+from core import YES,NO,UNKNOWN,face_similarity
+from app import build_app,document_card,matching_card
 
 FIELDS={'Họ và tên':'NGƯỜI MẪU','Ngày sinh':'01/01/2000','Số định danh':'999123456789'}
 OCR={'fields':FIELDS,'rows':[['sample',.9]],'preview':None,'notes':[],'seconds':.1}
 PORTRAIT={'face_count':1,'pad_signal':True,'model_score':.8,'model':'test double',
           'seconds':.1,'live_capture_verified':False}
-FACE={'matched':True,'distance':.1,'threshold':.3,'reference':'Ảnh giấy tờ','seconds':.1}
+FACE={**face_similarity(.1),'distance':.1,'reference':'Ảnh giấy tờ','seconds':.1}
 
 class TestWorkflow(unittest.TestCase):
     def setUp(self):
@@ -97,9 +97,21 @@ class TestWorkflow(unittest.TestCase):
         self.assertFalse(report['checks']['live_presence_verified'])
         self.assertIn('CHỜ XÁC MINH',report['result'])
 
-    def test_spoof_signal_or_face_mismatch_routes_to_review(self):
-        for signal,matched in [(False,True),(True,False)]:
-            self.assertIn('KIỂM TRA ĐỊNH DANH',flow.public_report(self.completed(signal,matched))['result'])
+    def test_spoof_signal_routes_to_review(self):
+        self.assertIn('KIỂM TRA ĐỊNH DANH',flow.public_report(self.completed(False,True))['result'])
+
+    def test_percent_boundary_gates_navigation_and_final_submission(self):
+        for distance,expected in [(.2499,True),(.25,False),(.2501,False),(.3,False)]:
+            with self.subTest(distance=distance), patch('workflow.compare_faces',return_value={**FACE,**face_similarity(distance),'distance':distance}):
+                s=flow.process_matching(self.ready_matching())
+                card=matching_card(s)
+                self.assertIn(f'{s["matching"]["similarity_percent"]:.2f}%',card)
+                if expected:
+                    self.assertEqual(flow.open_risk(s)['step'],5)
+                else:
+                    self.assertIn('HÃY THỬ LẠI',card)
+                    with self.assertRaises(flow.FlowError): flow.open_risk(s)
+                    with self.assertRaises(flow.FlowError): flow.finish_risk(s,NO,NO,NO,NO)
 
     def test_model_failure_not_replaced_with_success(self):
         with patch('workflow.inspect_portrait',side_effect=RuntimeError('private text not for report')):
@@ -108,6 +120,7 @@ class TestWorkflow(unittest.TestCase):
         s=flow.process_matching(flow.open_matching(s))
         self.assertIsNone(s['matching']['matched'])
         self.assertFalse(flow.public_report(s)['ekyc_approved'])
+        with self.assertRaises(flow.FlowError): flow.open_risk(s)
 
     def test_inducement_warning_overrides_matching_success(self):
         s=self.completed()

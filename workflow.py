@@ -4,13 +4,14 @@ from datetime import datetime, timezone
 import hashlib
 from pathlib import Path
 from time import perf_counter
-from core import evaluate_rules
+from core import evaluate_rules, MATCH_PERCENT_THRESHOLD
 from engines import inspect_document, inspect_portrait, compare_faces, prepare_document
 
 STEPS = ['Đồng ý & bắt đầu', 'Giấy tờ tùy thân', 'Đối chiếu thông tin',
          'Chân dung & người thật', 'So khớp khuôn mặt', 'Cảnh báo ChủVí', 'Kết quả hồ sơ']
 REQUIRED = ('Họ và tên', 'Ngày sinh', 'Số định danh')
 LIMITATIONS = ['Chưa xác thực giấy tờ thật/giả hoặc chip NFC',
+               'Điểm tương đồng % là điểm quy đổi, không phải xác suất xác minh đúng danh tính',
                'Chưa đối chiếu dữ liệu dân cư/ngân hàng',
                'PAD ảnh tĩnh chưa xác nhận người thật đang hiện diện',
                'Chưa có liveness/video chống deepfake đạt chuẩn',
@@ -136,14 +137,18 @@ def process_matching(state):
         s['matching']={'status':'error','error':type(exc).__name__,'matched':None}
     return s
 
+def matching_passes(result):
+    return bool(result and result.get('status')=='processed' and result.get('matched') is True
+                and result.get('similarity_percent',0)>MATCH_PERCENT_THRESHOLD)
+
 def open_risk(state):
-    require(state,bool(state.get('matching')),'Hãy chạy bước so khớp trước. Kết quả lỗi cũng sẽ được ghi nhận, không thay bằng kết quả đạt.')
+    require(state,matching_passes(state.get('matching')),'Điểm tương đồng phải trên 75% mới được tiếp tục. Hãy chụp lại ảnh rõ, chính diện rồi so khớp lại.')
     s=deepcopy(state)
     s['step']=5
     return s
 
 def finish_risk(state,reward,handover,stranger,unsure):
-    require(state,bool(state.get('matching')),'Chưa có kết quả bước so khớp.')
+    require(state,matching_passes(state.get('matching')),'Chưa đạt điểm tương đồng trên 75%. Hãy thử lại bước so khớp.')
     s=deepcopy(state)
     s['risk']=evaluate_rules(reward,handover,stranger,unsure)
     s['step']=6
@@ -178,6 +183,8 @@ def public_report(state):
                       'document_authenticity':'not_integrated',
                       'passive_pad_signal':p.get('pad_signal'),
                       'live_presence_verified':False,'face_matched':m.get('matched'),
+                      'face_similarity_percent':m.get('similarity_percent'),
+                      'required_similarity_percent':MATCH_PERCENT_THRESHOLD,
                       'bank_database_check':'not_integrated'},
             'timings':{'ocr_seconds':d.get('seconds'),'portrait_seconds':p.get('seconds'),'matching_seconds':m.get('seconds')},
             'rules':r,'limitations':LIMITATIONS}
