@@ -24,3 +24,9 @@ Thử thêm ảnh được phép sử dụng của cùng người và khác ngư
 - Một lần đo trên máy: bản cũ OCR phiếu mẫu (gồm nạp mô hình) 62.62 giây; bản mới 47.93 giây. Phiếu có nền chạy tiếp trong cùng tiến trình 16.57 giây. Khác biệt này chỉ là số đo tham khảo, không phải benchmark kiểm soát hay cam kết tốc độ.
 - DeepFace thật trên hai biến thể ảnh NASA: khớp, khoảng cách 0.002036, ngưỡng 0.3; lần khởi động mô hình đo được 41.33 giây. Kết quả tương ứng kiểm tra cũ; chưa đánh giá khả năng phân biệt danh tính trên tập đa dạng.
 - Chưa kiểm tra ảnh căn cước gốc của người dùng; ảnh đính kèm chỉ là ảnh chụp màn hình kết quả OCR. Không suy ra bản mới đã đọc đúng CCCD thật hoặc chống giả mạo.
+
+### Đo thực tế qua giao diện Gradio sau khi khởi động lại
+
+- Lượt đầu chạy đầy đủ trên bộ mẫu: 199.87 giây; riêng OCR 102.55 giây, trong đó nạp OCR 75.04 giây. Việc khởi động TensorFlow/Facenet cũng chậm. Các số đo qua giao diện cho thấy không thể dùng kết quả chạy script để hứa tốc độ nhanh.
+- Lượt thứ hai cùng bộ mẫu: tổng 40.38 giây, OCR 34.06 giây, nạp mô hình OCR 0.00 giây. Đã kiểm tra nút được mở lại và cảnh báo R1/R2/R3 vẫn xuất hiện.
+- Bản cục bộ vẫn chậm trên máy hiện tại; chưa giải quyết triệt để độ trễ, chưa đạt độ chính xác/tốc độ như dịch vụ OCR chuyên biệt. Cần thử lại ảnh gốc của người dùng trong máy để đánh giá khả năng đọc thực tế.
