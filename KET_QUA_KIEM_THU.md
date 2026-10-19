@@ -16,3 +16,11 @@ Chưa có tập dữ liệu đa dạng để đo tỷ lệ nhận nhầm/không 
 ## Đề nghị khi nhóm thực hành
 
 Thử thêm ảnh được phép sử dụng của cùng người và khác người, ảnh thiếu sáng, giấy tờ mất góc và các câu trả lời chưa rõ. Ghi lại cả kết quả sai. Chỉ dùng dữ liệu giả lập hoặc có sự đồng ý; không đưa căn cước hoặc ảnh cá nhân vào kho mã nguồn công khai.
+
+## Kiểm tra bản 1.1 (19/10/2026)
+
+- 19 kiểm thử tự động đạt: thêm nhãn song ngữ, ngày không tồn tại, không tự sửa số định danh, ghép dòng/lọc nhiễu, xoay/giới hạn kích thước, tự cắt hình chữ nhật, OCR rỗng, xuất OCR trước khuôn mặt, chỉ OCR không chạy mặt.
+- EasyOCR thật: phiếu mẫu cũ đọc đúng 3/3 trường; phiếu giả lập có nền và nhãn song ngữ kiểu CCCD đọc đúng 3/3 trường. Đây không phải giấy tờ thật hay đánh giá độ chính xác tổng thể.
+- Một lần đo trên máy: bản cũ OCR phiếu mẫu (gồm nạp mô hình) 62.62 giây; bản mới 47.93 giây. Phiếu có nền chạy tiếp trong cùng tiến trình 16.57 giây. Khác biệt này chỉ là số đo tham khảo, không phải benchmark kiểm soát hay cam kết tốc độ.
+- DeepFace thật trên hai biến thể ảnh NASA: khớp, khoảng cách 0.002036, ngưỡng 0.3; lần khởi động mô hình đo được 41.33 giây. Kết quả tương ứng kiểm tra cũ; chưa đánh giá khả năng phân biệt danh tính trên tập đa dạng.
+- Chưa kiểm tra ảnh căn cước gốc của người dùng; ảnh đính kèm chỉ là ảnh chụp màn hình kết quả OCR. Không suy ra bản mới đã đọc đúng CCCD thật hoặc chống giả mạo.

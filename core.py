@@ -1,6 +1,7 @@
 """Pure parsing and transparent rules for the ChuVi classroom prototype."""
 import re
 import unicodedata
+from datetime import datetime
 
 YES = 'Có'
 NO = 'Không'
@@ -15,9 +16,14 @@ def parse_fields(lines):
     fields = {'Họ và tên': '', 'Ngày sinh': '', 'Số định danh': ''}
     patterns = {
         'Họ và tên': r'(?:ho va ten|ho ten|full name)\s*[:：]?\s*(.*)',
-        'Ngày sinh': r'(?:ngay sinh|date of birth|dob)\s*[:：]?\s*(.*)',
-        'Số định danh': r'(?:so dinh danh|so cccd|so can cuoc|id number|so mau)\s*[:：]?\s*(.*)',
+        'Ngày sinh': r'(?:ngay[ ,]*sinh|date of birth|dob)\s*[:：]?\s*(.*)',
+        'Số định danh': r'(?:so dinh danh|so cccd|so can cuoc|id number|so mau|\bso\b\s*(?:/\s*no\.?)?|\bno\.)\s*[:：]?\s*(.*)',
     }
+    labels = r'gioi tinh|sex|quoc tich|nationality|que quan|place of|noi thuong tru|ngay het han|date of expiry'
+    def clean_value(value):
+        # Strip bilingual labels rather than treating "Full name" as a person's name.
+        value = re.sub(r'^\s*[/ :：.-]*\s*(?:Full name|Date of birth|No\.?|ID number)\s*[/ :：.-]*', '', value, flags=re.I)
+        return value.strip(' :：/.-')
     for i, line in enumerate(lines):
         line = unicodedata.normalize('NFC', line)
         normalized = fold(line).lower()
@@ -25,18 +31,27 @@ def parse_fields(lines):
             match = re.search(pattern, normalized)
             if match and not fields[key]:
                 # Capture original Unicode text using the same character offsets.
-                value = line[match.start(1):].strip(' :：')
+                value = clean_value(line[match.start(1):])
                 if not value and i + 1 < len(lines):
-                    candidate = lines[i + 1].strip()
-                    if not any(re.search(p, fold(candidate).lower()) for p in patterns.values()):
+                    candidate = clean_value(unicodedata.normalize('NFC', lines[i + 1]))
+                    normalized_candidate = fold(candidate).lower()
+                    if not any(re.search(p, normalized_candidate) for p in patterns.values()) and not re.search(labels, normalized_candidate):
                         value = candidate
                 if key == 'Ngày sinh':
-                    date = re.search(r'\b\d{1,2}[/.-]\d{1,2}[/.-]\d{4}\b', value)
-                    value = date.group(0) if date else ''
+                    date = re.search(r'\b(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})\b', value)
+                    value = ''
+                    if date:
+                        try:
+                            value = datetime(int(date[3]), int(date[2]), int(date[1])).strftime('%d/%m/%Y')
+                        except ValueError:
+                            pass
                 if key == 'Số định danh':
-                    number = re.fullmatch(r'[\d\s]{12,}', value)
+                    number = re.fullmatch(r'[0-9\s]{12,}', value)
                     value = re.sub(r'\s', '', value) if number else ''
                     if len(value) != 12:
+                        value = ''
+                if key == 'Họ và tên':
+                    if re.search(labels, fold(value).lower()) or any(c.isdigit() for c in value) or len(value.split()) < 2:
                         value = ''
                 fields[key] = value
     return fields

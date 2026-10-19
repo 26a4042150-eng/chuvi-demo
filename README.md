@@ -23,3 +23,5 @@ Không đưa ảnh căn cước, ảnh khách hàng, mật khẩu hay khóa API 
 ## Giới hạn
 
 Đây là bản mẫu học tập, chưa có liveness hay xác thực giấy tờ thật/giả; không dùng để quyết định mở tài khoản thực tế. Cảnh báo dựa trên câu trả lời tự khai.
+
+Bản 1.1: cắt/căn phối cảnh theo viền, chọn xoay, lọc nhiễu, nhãn song ngữ CCCD, xuất OCR trước phần mặt, hiển thị thời gian và chế độ chỉ OCR. Xem hướng dẫn để biết cách xử lý ảnh chụp và giới hạn; đây vẫn là mô hình cục bộ, chưa tích hợp API CVS.

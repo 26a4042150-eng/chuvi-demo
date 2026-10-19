@@ -84,3 +84,24 @@ Khi viết báo cáo, ghi riêng: tỷ lệ trường OCR đúng trên bộ mẫ
 - Phần riêng của bản mẫu: luồng ChủVí, quy tắc minh bạch, trạng thái kết quả và báo cáo, parser, bộ kiểm thử. Không tuyên bố tự xây dựng mô hình nhận dạng.
 
 Các thư viện giữ giấy phép và điều kiện của tác giả; đây không phải bản cấp phép lại các mô hình đi kèm.
+
+## Bản 1.1 — cải thiện ảnh chụp CCCD (19/10/2026)
+
+- Mặc định giới hạn cạnh dài ảnh OCR ở 1280 px; cân bằng tốc độ và khả năng đọc chữ. Không phóng ảnh mờ để hứa hẹn phục hồi dữ liệu.
+- Tự đề xuất cắt/căn phối cảnh qua viền tứ giác. Đây là thuật toán hình học, có thể cắt nhầm đồ vật hình chữ nhật. Luôn kiểm tra ảnh xem trước và tắt tự cắt nếu mất chữ.
+- Có chọn xoay 0/90/180/270 độ. Không tự đoán chiều giấy tờ. Chụp sát mặt trước, chữ đủ lớn, đủ góc, tránh phản quang.
+- Ghép dòng theo vị trí, lọc ký tự nhiễu và dòng điểm thấp; nhận nhãn song ngữ Số/No., Họ và tên/Full name, Ngày sinh/Date of birth. Không tự sửa chữ thành số trong số định danh; kiểm tra tính hợp lệ ngày.
+- Chế độ mặc định một lượt. Chỉ bật tăng tương phản khi thiếu trường; tối đa thêm một lượt. Không ghép thông tin mâu thuẫn giữa hai lượt.
+- OCR được trả về trước phần khuôn mặt. Có chế độ chỉ OCR để kiểm tra nhanh; chế độ này không tuyên bố đã xác minh danh tính.
+- Phát hiện/căn mặt một lần mỗi ảnh, giữ yêu cầu đúng một khuôn mặt. Hiển thị thời gian OCR, nạp mô hình, khuôn mặt và tổng thời gian.
+- Chỉ bật một bản demo cùng lúc. Cổng mặc định cố định 7860 để tránh vô tình mở bản cũ ở cổng khác. Dừng bản cũ bằng Ctrl+C trước khi chạy lại. Muốn đổi cổng, đặt CHUVI_PORT.
+
+### Tham khảo Computer Vision Vietnam (CVS)
+
+Tài liệu chính thức về OCR CCCD: https://docs.computervision.com.vn/v3/ocr/cmnd-cccd-passport-blx/
+Tài liệu Face Matching: https://docs.computervision.com.vn/v3/face-matching/
+Tài liệu EasyOCR: https://www.jaided.ai/easyocr/documentation/
+
+CVS mô tả API chuyên biệt cho giấy tờ, ảnh cắt/căn chỉnh, trường dữ liệu và mã cảnh báo; khuyến nghị ảnh HD 1280x720. ChủVí chỉ tham khảo cách tổ chức luồng và kiểm tra đầu vào, KHÔNG dùng mô hình, API hoặc điểm đánh giá của CVS. Bản hiện tại vẫn là EasyOCR + DeepFace chạy CPU cục bộ. Không thể cam kết ngang chất lượng dịch vụ chuyên dụng.
+
+Nếu sau này tích hợp CVS cần tài khoản/quyền API và thống nhất việc truyền ảnh tới nhà cung cấp. Bản này chưa thực hiện truyền ảnh và không chứa khóa API. Chưa có benchmark trên tập căn cước thật của người dùng; ảnh chụp màn hình kết quả lỗi không thay thế ảnh đầu vào để kiểm tra chính xác.
