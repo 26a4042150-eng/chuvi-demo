@@ -1,32 +1,26 @@
-# Phạm vi kiểm thử bản demo ChủVí
+# Kiểm thử ChủVí eKYC 2.0 — 19/10/2026
 
-## Đã kiểm tra
+## Tự động
 
-- 11 kiểm thử tự động cho parser, quy tắc, đồng ý xử lý ảnh, trạng thái khi công cụ lỗi, báo cáo không chứa thông tin định danh và khởi tạo giao diện.
-- Kiểm tra phụ thuộc Python bằng `pip check`.
-- Chạy EasyOCR thật trên phiếu dữ liệu giả lập: đọc đủ họ tên, ngày sinh và số giả lập 999123456789. Một số chữ khác trong văn bản thô vẫn đọc sai; không có tuyên bố chính xác tuyệt đối.
-- Chạy DeepFace Facenet512 thật trên cùng ảnh mẫu NASA so với chính nó: kết quả khớp, khoảng cách 0.0, ngưỡng mặc định 0.3. Đây chỉ là kiểm tra đường chạy nhận dạng, không phải kiểm thử phân biệt các danh tính khác nhau.
-- Mở giao diện Gradio trên trình duyệt cục bộ; kiểm tra nút ảnh mẫu và thao tác với các câu trả lời.
-- Chạy toàn bộ luồng từ giao diện với phiếu giả lập và hai phiên bản ảnh NASA: OCR đủ ba trường, hai ảnh khớp với khoảng cách xấp xỉ 0.0020 (ngưỡng 0.3000), đồng thời tình huống giao tài khoản kích hoạt R1/R2/R3 và kết quả CẦN HỖ TRỢ. Đây vẫn chỉ là kiểm tra chức năng trên dữ liệu mẫu.
+29 kiểm thử đạt cho parser, quy tắc và luồng phiên. Phủ các trường hợp: chưa đồng ý không gọi công cụ ảnh; thiếu mặt sau hoặc hai ảnh giống nhau bị chặn; thiếu OCR/đối chiếu không được bỏ qua; đổi giấy tờ xóa mọi kết quả phụ thuộc; đổi chân dung giữ OCR nhưng xóa chân dung/so khớp/cảnh báo; tệp ảnh bị thay đổi phải xử lý lại; PAD lỗi/không thuận lợi hay mặt không khớp không được coi là đạt; cảnh báo dẫn dụ vẫn ưu tiên dù mặt khớp; dữ liệu phiên tách biệt; HTML OCR được escape; báo cáo không có thông tin định danh, đường dẫn hoặc hash.
+
+## Mô hình thật trên dữ liệu giả lập
+
+- Phiếu eKYC mặt trước mới (có ảnh NASA và nhãn song ngữ) + mặt sau giả lập: OCR đọc đủ ba trường giả lập.
+- MiniFASNet chạy thật trên ảnh NASA có sẵn: một khuôn mặt, pad_signal=false, điểm mô hình khoảng 0.4792. Đây là tín hiệu mô hình trên ảnh mẫu, không phải xác suất gian lận và không đo hiệu quả PAD trên tập đa dạng.
+- Facenet512 so khớp khuôn mặt trên phiếu mẫu với chân dung mẫu: matched=true, cosine distance khoảng 0.050856, ngưỡng mặc định 0.3. Hai ảnh cùng xuất phát từ một ảnh NASA gốc; không suy ra độ chính xác nhận dạng thực tế.
+- Kịch bản hứa trả tiền + giao tài khoản + người lạ: kết quả CẦN HỖ TRỢ VỀ QUYỀN CHỦ ĐỘNG, ekyc_approved=false, bank_account_opened=false.
+
+## Kiểm tra giao diện
+
+Khởi tạo Gradio thành công. Đã kiểm tra bước đồng ý, nút không cho đi tiếp khi thiếu OCR và bộ mẫu hai mặt. Các bước mô hình được chạy riêng để người dùng xem từng kết quả. Giao diện không hứa thời gian cố định; mô hình CPU nạp lần đầu vẫn có thể mất vài phút.
 
 ## Không được suy rộng
 
-Chưa có tập dữ liệu đa dạng để đo tỷ lệ nhận nhầm/không nhận ra, chưa có đánh giá độc lập về chống gian lận, chưa có kiểm tra người thật hay dữ liệu dân cư. Hai ảnh chân dung đi kèm cùng xuất phát từ một ảnh gốc, một ảnh chỉ được giảm nhẹ độ sáng. Không dùng chúng làm bằng chứng độ chính xác eKYC. Quy tắc cảnh báo dựa trên tự khai, có thể bị người dùng trả lời sai.
+Chưa benchmark căn cước thật của người dùng, nhiều loại thiết bị/ánh sáng, các danh tính khác nhau, hoặc các kiểu tấn công giả mạo/deepfake. Chưa có chứng nhận PAD, xác thực NFC, dữ liệu dân cư, dịch vụ ngân hàng hay video/camera tin cậy. Mặt sau chỉ được nhận ảnh và kiểm tra ảnh cơ bản. Luồng đầy đủ về các màn hình thực hành không đồng nghĩa hệ thống eKYC ngân hàng đầy đủ.
 
-## Đề nghị khi nhóm thực hành
+## Lịch sử thời gian bản 1.1
 
-Thử thêm ảnh được phép sử dụng của cùng người và khác người, ảnh thiếu sáng, giấy tờ mất góc và các câu trả lời chưa rõ. Ghi lại cả kết quả sai. Chỉ dùng dữ liệu giả lập hoặc có sự đồng ý; không đưa căn cước hoặc ảnh cá nhân vào kho mã nguồn công khai.
+Một lượt đầu qua Gradio trên máy này mất khoảng 200 giây, lượt đã nạp mô hình khoảng 40 giây trên bộ mẫu cũ. Những số đó không phải cam kết hoặc benchmark của 2.0. Bản 2.0 tách bước, tránh chạy lại OCR khi chỉ thay câu hỏi và hiển thị thời gian mỗi công đoạn.
 
-## Kiểm tra bản 1.1 (19/10/2026)
-
-- 19 kiểm thử tự động đạt: thêm nhãn song ngữ, ngày không tồn tại, không tự sửa số định danh, ghép dòng/lọc nhiễu, xoay/giới hạn kích thước, tự cắt hình chữ nhật, OCR rỗng, xuất OCR trước khuôn mặt, chỉ OCR không chạy mặt.
-- EasyOCR thật: phiếu mẫu cũ đọc đúng 3/3 trường; phiếu giả lập có nền và nhãn song ngữ kiểu CCCD đọc đúng 3/3 trường. Đây không phải giấy tờ thật hay đánh giá độ chính xác tổng thể.
-- Một lần đo trên máy: bản cũ OCR phiếu mẫu (gồm nạp mô hình) 62.62 giây; bản mới 47.93 giây. Phiếu có nền chạy tiếp trong cùng tiến trình 16.57 giây. Khác biệt này chỉ là số đo tham khảo, không phải benchmark kiểm soát hay cam kết tốc độ.
-- DeepFace thật trên hai biến thể ảnh NASA: khớp, khoảng cách 0.002036, ngưỡng 0.3; lần khởi động mô hình đo được 41.33 giây. Kết quả tương ứng kiểm tra cũ; chưa đánh giá khả năng phân biệt danh tính trên tập đa dạng.
-- Chưa kiểm tra ảnh căn cước gốc của người dùng; ảnh đính kèm chỉ là ảnh chụp màn hình kết quả OCR. Không suy ra bản mới đã đọc đúng CCCD thật hoặc chống giả mạo.
-
-### Đo thực tế qua giao diện Gradio sau khi khởi động lại
-
-- Lượt đầu chạy đầy đủ trên bộ mẫu: 199.87 giây; riêng OCR 102.55 giây, trong đó nạp OCR 75.04 giây. Việc khởi động TensorFlow/Facenet cũng chậm. Các số đo qua giao diện cho thấy không thể dùng kết quả chạy script để hứa tốc độ nhanh.
-- Lượt thứ hai cùng bộ mẫu: tổng 40.38 giây, OCR 34.06 giây, nạp mô hình OCR 0.00 giây. Đã kiểm tra nút được mở lại và cảnh báo R1/R2/R3 vẫn xuất hiện.
-- Bản cục bộ vẫn chậm trên máy hiện tại; chưa giải quyết triệt để độ trễ, chưa đạt độ chính xác/tốc độ như dịch vụ OCR chuyên biệt. Cần thử lại ảnh gốc của người dùng trong máy để đánh giá khả năng đọc thực tế.
+Kiểm tra trực tiếp giao diện 2.0: chặn Bắt đầu khi chưa tích đồng ý; chặn chuyển Đối chiếu khi chưa OCR; nạp đủ hai phiếu mẫu; OCR trên giao diện đọc đúng ba trường (lượt đo 31.64 giây, không cam kết tốc độ); chuyển sang xác nhận thông tin và bước chân dung. Phiếu mẫu có thể được dùng để trình diễn mà không cần ảnh căn cước thật.

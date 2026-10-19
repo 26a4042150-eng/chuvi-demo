@@ -1,60 +1,151 @@
-"""Integration tests use explicit fake engine outputs, not biometric evaluations."""
+"""Workflow tests use explicitly mocked models, not biometric accuracy claims."""
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
-from core import YES, NO, UNKNOWN
-from app import analyze, build_app
+from PIL import Image
+import workflow as flow
+from core import YES,NO,UNKNOWN
+from app import build_app,document_card
 
-FIELDS = {'Họ và tên': 'NGƯỜI MẪU', 'Ngày sinh': '01/01/2000', 'Số định danh': '000000000000'}
-FACE = {'matched': True, 'distance': .1, 'threshold': .3, 'reference': 'Ảnh mẫu'}
-OCR = {'fields': FIELDS, 'rows': [['sample', .9]], 'preview': None, 'notes': [], 'seconds': .1, 'passes': 1}
+FIELDS={'Họ và tên':'NGƯỜI MẪU','Ngày sinh':'01/01/2000','Số định danh':'999123456789'}
+OCR={'fields':FIELDS,'rows':[['sample',.9]],'preview':None,'notes':[],'seconds':.1}
+PORTRAIT={'face_count':1,'pad_signal':True,'model_score':.8,'model':'test double',
+          'seconds':.1,'live_capture_verified':False}
+FACE={'matched':True,'distance':.1,'threshold':.3,'reference':'Ảnh giấy tờ','seconds':.1}
 
-class TestApp(unittest.TestCase):
-    def test_consent_gate_does_not_call_engines(self):
-        with patch('app.inspect_document') as ocr, patch('app.compare_faces') as face:
-            result = analyze('sample', 'selfie', None, False, NO, NO, NO, NO)
+class TestWorkflow(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.paths=[]
+        for i,color in enumerate(['white','gray','black']):
+            p=Path(self.tmp.name)/f'{i}.png'
+            Image.new('RGB',(800,500),color).save(p)
+            self.paths.append(str(p))
+        self.front,self.back,self.selfie=self.paths
+
+    def documents(self):
+        s=flow.accept_consent(flow.fresh_session(),True)
+        with patch('workflow.inspect_document',return_value=OCR):
+            s,_=flow.process_documents(s,self.front,self.back)
+        return s
+
+    def ready_portrait(self):
+        return flow.confirm_review(flow.open_review(self.documents()),True)
+
+    def ready_matching(self,signal=True):
+        with patch('workflow.inspect_portrait',return_value={**PORTRAIT,'pad_signal':signal}):
+            s=flow.process_portrait(self.ready_portrait(),self.selfie)
+        return flow.open_matching(s)
+
+    def completed(self,signal=True,matched=True):
+        with patch('workflow.compare_faces',return_value={**FACE,'matched':matched}):
+            s=flow.process_matching(self.ready_matching(signal))
+        return flow.finish_risk(flow.open_risk(s),NO,NO,NO,NO)
+
+    def test_no_engine_without_consent(self):
+        with patch('workflow.inspect_document') as ocr:
+            with self.assertRaises(flow.FlowError):
+                flow.process_documents(flow.fresh_session(),self.front,self.back)
             ocr.assert_not_called()
-            face.assert_not_called()
-            self.assertIn('Chưa xử lý', result[0])
 
-    def test_handover_overrides_successful_mock_identity(self):
-        with patch('app.inspect_document', return_value=OCR), patch('app.compare_faces', return_value=FACE):
-            result = analyze('sample', 'selfie', None, True, YES, YES, YES, NO)
-        self.assertIn('CẦN HỖ TRỢ', result[0])
-        report = json.loads(result[-1])
-        self.assertNotIn('NGƯỜI MẪU', result[-1])
-        self.assertNotIn('000000000000', result[-1])
-        self.assertTrue(report['rules']['has_flags'])
+    def test_both_sides_required_and_cannot_be_same_image(self):
+        s=flow.accept_consent(flow.fresh_session(),True)
+        for back in [None,self.front]:
+            with self.assertRaises(flow.FlowError):
+                flow.process_documents(s,self.front,back)
 
-    def test_engine_failures_never_silently_pass(self):
-        with patch('app.inspect_document', side_effect=RuntimeError('test')), patch('app.compare_faces', side_effect=RuntimeError('test')):
-            result = analyze('sample', 'selfie', None, True, NO, NO, NO, NO)
-        self.assertIn('CHƯA ĐỦ KẾT QUẢ', result[0])
-        self.assertIn('RuntimeError', result[3])
+    def test_no_skipping_ocr_or_review(self):
+        s=flow.accept_consent(flow.fresh_session(),True)
+        with self.assertRaises(flow.FlowError): flow.open_review(s)
+        with self.assertRaises(flow.FlowError): flow.open_matching(s)
+        with self.assertRaises(flow.FlowError): flow.open_risk(s)
+        with self.assertRaises(flow.FlowError): flow.confirm_review(self.documents(),False)
 
-    def test_ocr_is_streamed_before_face_finishes(self):
-        from app import analyze_steps
-        with patch('app.inspect_document', return_value=OCR), patch('app.compare_faces', return_value=FACE) as face:
-            stream = analyze_steps('sample', 'selfie', None, True, NO, NO, NO, NO)
-            first = next(stream)
-            self.assertIn('Đã xong OCR', first[0])
-            face.assert_not_called()
-            last = list(stream)[-1]
-            self.assertIn('HOÀN TẤT BẢN MẪU', last[0])
+    def test_missing_ocr_fields_blocks_review(self):
+        s=flow.accept_consent(flow.fresh_session(),True)
+        with patch('workflow.inspect_document',return_value={**OCR,'fields':{}}):
+            s,_=flow.process_documents(s,self.front,self.back)
+        with self.assertRaises(flow.FlowError): flow.open_review(s)
 
-    def test_ocr_only_never_calls_face_or_claims_identity(self):
-        with patch('app.inspect_document', return_value=OCR), patch('app.compare_faces') as face:
-            result = analyze('sample', 'selfie', None, True, NO, NO, NO, NO, only_ocr=True)
-            face.assert_not_called()
-            self.assertIn('CHƯA ĐỦ KẾT QUẢ', result[0])
+    def test_document_change_clears_every_dependent_result(self):
+        s=self.completed()
+        changed=flow.invalidate(s,1)
+        self.assertEqual(changed['step'],1)
+        for key in ['document','portrait','matching','risk']:
+            self.assertIsNone(changed[key])
+        self.assertFalse(changed['reviewed'])
+        self.assertIsNotNone(s['document'])
 
-    def test_rules_without_images(self):
-        result = analyze(None, None, None, True, NO, NO, NO, UNKNOWN)
-        self.assertIn('CẦN HỖ TRỢ', result[0])
+    def test_selfie_change_preserves_document_but_clears_match_and_risk(self):
+        s=flow.invalidate(self.completed(),3)
+        self.assertTrue(s['reviewed'])
+        self.assertIsNotNone(s['document'])
+        for key in ['portrait','matching','risk']: self.assertIsNone(s[key])
+
+    def test_photo_mutation_requires_reprocessing(self):
+        s=flow.open_review(self.documents())
+        Image.new('RGB',(800,500),'red').save(self.front)
+        with self.assertRaises(flow.FlowError): flow.confirm_review(s,True)
+
+    def test_even_all_local_signals_do_not_approve_ekyc(self):
+        report=flow.public_report(self.completed())
+        self.assertFalse(report['ekyc_approved'])
+        self.assertFalse(report['bank_account_opened'])
+        self.assertFalse(report['checks']['live_presence_verified'])
+        self.assertIn('CHỜ XÁC MINH',report['result'])
+
+    def test_spoof_signal_or_face_mismatch_routes_to_review(self):
+        for signal,matched in [(False,True),(True,False)]:
+            self.assertIn('KIỂM TRA ĐỊNH DANH',flow.public_report(self.completed(signal,matched))['result'])
+
+    def test_model_failure_not_replaced_with_success(self):
+        with patch('workflow.inspect_portrait',side_effect=RuntimeError('private text not for report')):
+            s=flow.process_portrait(self.ready_portrait(),self.selfie)
+        self.assertIsNone(s['portrait']['pad_signal'])
+        s=flow.process_matching(flow.open_matching(s))
+        self.assertIsNone(s['matching']['matched'])
+        self.assertFalse(flow.public_report(s)['ekyc_approved'])
+
+    def test_inducement_warning_overrides_matching_success(self):
+        s=self.completed()
+        s=flow.finish_risk(flow.back_to(s,5),YES,YES,YES,NO)
+        self.assertIn('QUYỀN CHỦ ĐỘNG',flow.public_report(s)['result'])
+        self.assertEqual(len(s['risk']['reasons']),3)
+
+    def test_unknown_answers_require_support(self):
+        s=self.completed()
+        s=flow.finish_risk(flow.back_to(s,5),NO,NO,NO,UNKNOWN)
+        self.assertTrue(flow.public_report(s)['rules']['has_flags'])
+
+    def test_report_does_not_leak_identity_paths_or_hashes(self):
+        s=self.completed()
+        encoded=json.dumps(flow.public_report(s),ensure_ascii=False)
+        for private in ['NGƯỜI MẪU','999123456789','01/01/2000',self.front,s['portrait']['key']]:
+            self.assertNotIn(private,encoded)
+
+    def test_ocr_content_is_html_escaped(self):
+        s=self.documents()
+        s['document']['fields']['Họ và tên']='<img src=x onerror=alert(1)>'
+        output=document_card(s)
+        self.assertNotIn('<img src=x',output)
+        self.assertIn('&lt;img',output)
+
+    def test_fresh_sessions_are_isolated(self):
+        s=self.completed()
+        other=flow.fresh_session()
+        self.assertFalse(other['consent'])
+        self.assertIsNone(other['document'])
+        self.assertIsNotNone(s['document'])
+
+    def test_back_navigation_cannot_jump_forward(self):
+        with self.assertRaises(flow.FlowError): flow.back_to(flow.fresh_session(),5)
 
     def test_interface_builds(self):
-        app = build_app()
-        self.assertTrue(app.config.get('components'))
+        app=build_app()
+        self.assertTrue(app.config['components'])
+        self.assertIn('eKYC',app.config['title'])
 
-if __name__ == '__main__':
-    unittest.main()
+if __name__=='__main__': unittest.main()

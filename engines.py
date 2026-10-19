@@ -160,3 +160,26 @@ def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autoc
     return {'matched':bool(result['verified']),'distance':float(result['distance']),
             'threshold':float(result['threshold']),'model':'Facenet512',
             'reference':'Ảnh chân dung riêng do người dùng cung cấp' if reference_path else 'Khuôn mặt trên ảnh giấy tờ'}
+
+
+def inspect_portrait(path):
+    """Passive image PAD experiment, never proof of a live camera session."""
+    start = perf_counter()
+    from deepface import DeepFace
+    rgb = rgb_array(path, 1280)
+    faces = DeepFace.extract_faces(
+        img_path=rgb[:, :, ::-1].copy(), detector_backend='opencv',
+        enforce_detection=True, align=True, anti_spoofing=True,
+    )
+    if len(faces) != 1:
+        raise ValueError('Cần đúng một khuôn mặt trong ảnh chân dung.')
+    face = faces[0]
+    if 'is_real' not in face or 'antispoof_score' not in face:
+        raise RuntimeError('Mô hình chống giả mạo chưa trả kết quả.')
+    score = float(face['antispoof_score'])
+    if not np.isfinite(score):
+        raise ValueError('Điểm mô hình không hợp lệ.')
+    return {'face_count': 1, 'pad_signal': bool(face['is_real']),
+            'model_score': score, 'model': 'MiniFASNet / DeepFace',
+            'seconds': round(perf_counter() - start, 2),
+            'live_capture_verified': False}

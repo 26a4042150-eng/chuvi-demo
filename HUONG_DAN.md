@@ -1,107 +1,74 @@
-# ChủVí — Demo OCR, so khớp khuôn mặt và cảnh báo
+# Hướng dẫn ChủVí eKYC 2.0
 
-Bản mẫu học tập cho đề tài Công nghệ dịch vụ tài chính. Không phải sản phẩm ngân hàng, không mở tài khoản thật và không chứng nhận eKYC đạt chuẩn.
+## Mục tiêu
 
-## Chạy trên Windows
+ChủVí — Đề xuất giải pháp ứng dụng eKYC kết hợp cảnh báo nguy cơ bị dẫn dụ khi mở tài khoản ngân hàng trực tuyến.
 
-1. Cài Python **3.12 bản 64-bit**, có Python Launcher (`py`).
-2. Giải nén toàn bộ thư mục vào nơi có quyền ghi; không chạy bên trong tệp ZIP.
-3. Nhấp đôi **CHAY_DEMO.bat**. Lần đầu chương trình tạo môi trường riêng và tải thư viện. Giữ mạng ổn định và vài GB dung lượng trống; có thể mất nhiều phút.
-4. Trình duyệt tự mở địa chỉ cục bộ được in trong cửa sổ. Nếu không tự mở, truy cập địa chỉ đó, thường là http://127.0.0.1:7860.
-5. Lần đầu bấm chạy, EasyOCR và DeepFace tải các mô hình cần thiết. Chờ hoàn tất, không nhấp liên tục. Những lần sau tái sử dụng mô hình đã tải.
-6. Dừng bằng Ctrl+C ở cửa sổ chạy. Không bật public share khi dùng ảnh cá nhân.
+ChủVí minh họa luồng định danh và hỗ trợ quyền chủ động. Giao diện lấy cảm hứng từ cách CVS tách dịch vụ giấy tờ, khuôn mặt và liveness; không sao chép logo hoặc sử dụng API/mô hình thương mại của CVS.
 
-Nếu đã có môi trường Python: `python -m pip install -r requirements.txt -c requirements-lock.txt`, sau đó `python app.py`. Tệp khóa ghi các phiên bản đã kiểm thử. Trên máy đang dùng của cuộc trò chuyện này, tệp chạy tự tận dụng môi trường đã chuẩn bị để tránh cài lại.
+## Cài và chạy
 
-## Công nghệ
+- Cài Python 3.12 64-bit và Python Launcher trên Windows.
+- Mở toàn bộ thư mục trong VS Code. Ctrl+Shift+B chạy tác vụ có sẵn. Hoặc nhấp CHAY_DEMO.bat.
+- Nếu dùng môi trường Python tự cài: `python -m pip install -r requirements.txt -c requirements-lock.txt`, sau đó `python app.py`.
+- Cổng mặc định 7860; chỉ chạy một bản. Nếu muốn đổi, đặt CHUVI_PORT trước khi chạy.
+- Lần đầu tạo môi trường, tải EasyOCR, Facenet512, hai trọng số MiniFASNet; cần mạng và dung lượng. Nạp Torch/TensorFlow lần đầu có thể mất vài phút trên máy này. Các bước được chạy riêng, không lặp OCR khi chỉ đổi câu hỏi.
+- Máy đang dùng trong cuộc trò chuyện đã có môi trường và mô hình ở thư mục work; tệp chạy tận dụng chúng. Khi chia sẻ máy khác, môi trường được tạo lại, không gửi .venv hay mô hình qua GitHub.
 
-- Python + Gradio: giao diện, camera, câu hỏi và kết quả.
-- EasyOCR (`vi`, `en`, CPU): đọc tiếng Việt, không cần khóa API. Mô hình tải từ nguồn của thư viện ở lần đầu.
-- Bộ tách trường theo nhãn và biểu thức: họ tên, ngày sinh, số định danh 12 chữ số. Không tự đoán trường thiếu hay sửa số định danh. Định dạng giấy tờ khác nhau có thể đọc thiếu, cần ghi nhận như giới hạn.
-- DeepFace 0.0.93 / Facenet512 / OpenCV: đối chiếu hai ảnh khuôn mặt. Ngưỡng là ngưỡng mặc định của thư viện, chưa hiệu chuẩn cho giấy tờ Việt Nam. Khoảng cách không phải tỷ lệ phần trăm chắc chắn.
-- Quy tắc R1–R5: cảnh báo giải thích được theo câu trả lời tự khai. Không dùng AI suy đoán cảm xúc, nói dối hoặc cưỡng ép.
+## Thực hành theo 7 bước
 
-## Demo theo 3 tình huống
+### 1. Đồng ý & bắt đầu
 
-### A. Thử OCR với dữ liệu giả lập
+Xác nhận có quyền sử dụng ảnh và đồng ý xử lý cục bộ. Chưa đồng ý không chạy công cụ ảnh. Có hướng dẫn hỗ trợ ở mọi màn hình; không bắt buộc hoàn tất định danh nếu đang bị dẫn dụ.
 
-Tải `samples/phieu_du_lieu_mau.png`. Đây là phiếu văn bản mẫu, không phải căn cước và không có khuôn mặt. Chọn đồng ý xử lý, chọn câu trả lời phù hợp rồi chạy. Xem văn bản OCR, trường trích xuất và nhận xét. Vì chưa có ảnh khuôn mặt, kết quả tổng hợp phải là CHƯA ĐỦ KẾT QUẢ.
+### 2. Giấy tờ tùy thân
 
-Để thử toàn bộ luồng, bấm **Dùng bộ ảnh mẫu để thử chức năng**, xác nhận quyền sử dụng và chọn câu trả lời rồi chạy. Hai ảnh chân dung mẫu là hai phiên bản từ cùng ảnh NASA công khai đi kèm `skimage.data.astronaut`, không phải hai lần chụp độc lập. Chúng chỉ dùng kiểm tra chức năng, không phải bằng chứng về độ chính xác sinh trắc học. Phiếu OCR vẫn là dữ liệu giả lập; kết quả đối chiếu được ghi rõ là ảnh chân dung riêng.
+Cung cấp ảnh mặt trước, mặt sau khác nhau. Chụp đủ góc, chữ rõ, đúng chiều, tránh lóa. Có xoay 0/90/180/270 độ, cắt phối cảnh hình học, một lượt OCR mặc định và một lượt tăng tương phản tùy chọn. Kiểm tra ảnh xem trước; tắt tự cắt nếu mất chữ.
 
-### B. So khớp hai ảnh
+EasyOCR vi/en CPU chỉ trích xuất họ tên, ngày sinh, số định danh 12 chữ số từ mặt trước. Không tự sửa chữ thành số hay đoán dữ liệu thiếu. Mặt sau chỉ được nhận và kiểm tra ảnh cơ bản, chưa OCR, nhận dạng đúng loại/mặt, chống sửa ghép hoặc xác nhận hai mặt cùng một thẻ. Không xem đủ ảnh là đã xác thực giấy tờ.
 
-Chuẩn bị hai ảnh của cùng một người đã đồng ý, rồi một cặp khác người. Tải ảnh chân dung đối chiếu riêng ở mục tùy chọn và ảnh selfie. Hệ thống ghi rõ nguồn đối chiếu riêng; không tuyên bố người đó thuộc giấy tờ mẫu. Nếu muốn đối chiếu khuôn mặt trên giấy tờ, để trống ảnh riêng và sử dụng ảnh giấy tờ được phép dùng. Ảnh phải chỉ có một khuôn mặt rõ. Ảnh chân dung trên thẻ quá nhỏ, lóa hoặc cũ có thể thất bại.
+Bấm **Dùng phiếu mẫu hai mặt** để thử. Đây là phiếu lớp học có tên giả, không có quốc huy/chip/QR/cơ quan cấp thật; chân dung lấy từ ảnh NASA đi kèm skimage.data.astronaut. Không dùng ảnh mẫu đo độ chính xác căn cước.
 
-### C. Điểm khác biệt ChủVí
+### 3. Đối chiếu thông tin
 
-Ngay cả khi OCR đọc đủ và hai ảnh được mô hình đánh giá khớp, chọn câu trả lời: được hứa trả tiền và dự định giao tài khoản. Hệ thống hiển thị CẦN HỖ TRỢ cùng R1/R2. Đây là cảnh báo từ câu trả lời, không phải kết luận phát hiện được lừa đảo. Đổi câu trả lời sẽ xóa kết quả cũ; cần chạy lại.
+Chỉ tới được bước này khi có đủ ba trường OCR. Người dùng kiểm tra với ảnh gốc rồi xác nhận. Nếu sai, quay lại chụp/xử lý lại. Xác nhận của người dùng không biến thông tin thành dữ liệu xác thực bởi cơ quan có thẩm quyền.
 
-Nếu chưa có ảnh hoặc mô hình chưa tải được, vẫn có thể chạy phần câu hỏi sau khi xác nhận đồng ý. Màn hình phải báo trung thực phần nào chưa chạy.
+### 4. Chân dung & người thật
 
-## Quy tắc
+Chụp bằng camera hoặc tải ảnh được phép dùng, một khuôn mặt chính diện, đủ sáng. DeepFace + OpenCV kiểm tra một mặt, MiniFASNet tạo tín hiệu chống giả mạo ảnh tĩnh. Điểm mô hình không phải xác suất người thật và chưa hiệu chuẩn cho nhóm khách hàng cụ thể.
 
-| Mã | Điều kiện | Kết quả |
-|---|---|---|
-| R1 | Có người hứa trả tiền/tặng quà để mở tài khoản | Cần hỗ trợ |
-| R2 | Dự định giao mật khẩu, OTP hoặc quyền sử dụng | Nên dừng và trao đổi nhân viên |
-| R3 | Làm theo yêu cầu người lạ | Cần hỗ trợ |
-| R4 | Chưa hiểu/chưa tự quyết mục đích | Cần giải thích thêm |
-| R5 | Có câu trả lời chưa rõ hoặc thiếu | Chưa được bỏ qua, cần hỗ trợ |
+Ảnh mẫu là ảnh có sẵn, được kỳ vọng phải kiểm tra bổ sung. Một ảnh tĩnh hoặc một ảnh từ webcam không đủ chứng minh người dùng đang có mặt. Bản này chưa có video thử thách quay đầu ngẫu nhiên, nguồn camera tin cậy hoặc PAD đạt chứng nhận. Lỗi tải/chạy mô hình được ghi nhận chưa có kết quả, không tự cho đạt. Có thể đi tiếp để tổng hợp các thành phần còn lại, nhưng không được bỏ qua cảnh báo ở hồ sơ cuối.
 
-Không gán điểm rủi ro phần trăm vì chưa có dữ liệu hiệu chuẩn. Người gian lận có thể trả lời sai. Chỉ chuyển kiểm tra, không tự từ chối dịch vụ hoặc gắn nhãn phạm tội.
+### 5. So khớp khuôn mặt
 
-## Giới hạn và lưu trữ
+Đối chiếu khuôn mặt trên chính ảnh mặt trước với ảnh chân dung đã kiểm tra ở bước 4. Facenet512, khoảng cách cosine, ngưỡng mặc định 0.3. Thấp hơn ngưỡng nghĩa là mô hình coi là khớp; không phải phần trăm chắc chắn. Nếu thiếu/nhiều mặt hoặc công cụ lỗi thì ghi cần kiểm tra thêm.
 
-- Chưa có liveness/chống ảnh chụp lại, phát hiện deepfake, xác thực chip NFC, kiểm tra căn cước thật hoặc đối chiếu dữ liệu dân cư. So khớp hai ảnh chỉ minh họa một thành phần của eKYC.
-- OCR đọc đúng không có nghĩa thông tin hoặc giấy tờ là thật. Kết quả khớp không chứng minh sự tự nguyện.
-- Ứng dụng không tự lưu hồ sơ khách hàng vào Excel/cơ sở dữ liệu, không gửi ảnh tới API xử lý bên ngoài. Tải mô hình lần đầu vẫn cần mạng. Không dùng public share cho ảnh nhạy cảm.
-- Gradio tạo tệp tạm cho ảnh. Chương trình cấu hình dọn tệp hết hạn mỗi 10 phút khi chạy. Nút Xóa làm sạch giao diện và kết quả, không hứa xóa ngay mọi tệp tạm trên đĩa. Để dùng một thư mục dễ quản lý, đặt `GRADIO_TEMP_DIR` trước khi chạy; dừng ứng dụng rồi xóa đúng thư mục tạm do mình thiết lập khi kết thúc.
-- Tab báo cáo chỉ chứa trạng thái, lý do cảnh báo và số đo khuôn mặt, không chứa tên, ngày sinh, số định danh đầy đủ hay ảnh. Vẫn xem đây là dữ liệu phiên cần bảo vệ.
+### 6. Cảnh báo ChủVí
 
-## Lỗi thường gặp
+Bốn câu hỏi về được trả tiền, giao quyền tài khoản/OTP, làm theo người lạ, chưa hiểu/chưa tự quyết định mục đích. R1–R4 cảnh báo theo câu trả lời; R5 xử lý câu trả lời thiếu/chưa rõ. Không dùng khuôn mặt để đo cảm xúc, nói dối hay ép buộc. Không kết luận người dùng gian lận.
 
-- **Không tìm thấy Python:** cài Python 3.12 và Python Launcher, rồi mở lại cửa sổ.
-- **Không tải được thư viện/mô hình:** kiểm tra mạng, tường lửa, dung lượng. Tải thử trước buổi trình bày. Không chuyển lỗi thành kết quả đạt.
-- **OCR thiếu trường:** xem bảng văn bản gốc, dùng ảnh nét, chữ ngang và nhãn rõ. Phiếu mẫu dùng số giả lập 999123456789 chỉ cho thử phần mềm; không phải hồ sơ thật.
-- **Không tìm thấy khuôn mặt:** chụp lại ảnh chỉ một người, đủ sáng, mặt nhìn thẳng. Không hạ kiểm tra để ép kết quả khớp.
-- **Khớp nhầm/không khớp:** ghi nhận vào bảng kiểm thử; không tự quảng cáo chính xác tuyệt đối.
-- **Hết RAM:** đóng ứng dụng khác, chạy lần lượt; không huấn luyện mô hình.
-- **Cổng bận:** dừng phiên demo cũ. Gradio có thể chọn cổng tiếp theo, xem địa chỉ in trong cửa sổ.
+### 7. Tổng hợp hồ sơ
 
-## Kiểm thử
+- Có tín hiệu dẫn dụ: ưu tiên hỗ trợ quyền chủ động, dù khuôn mặt khớp.
+- PAD không thuận lợi/lỗi hoặc mặt không khớp/lỗi: cần kiểm tra định danh bổ sung.
+- Tín hiệu cục bộ đều thuận lợi: hoàn thành luồng minh họa, chờ xác minh bổ sung.
+- Không trạng thái nào là phê duyệt eKYC hoặc mở tài khoản thật. NFC, giấy tờ thật, dữ liệu dân cư/ngân hàng và liveness đạt chuẩn luôn hiển thị chưa tích hợp/chưa xác nhận.
 
-Chạy `python -m unittest discover -p "test_*.py" -v` trong thư mục này. Kiểm thử quy tắc và parser không cần mô hình; kiểm thử giao diện dùng kết quả mô phỏng chỉ để kiểm tra logic và được tách rõ khỏi đánh giá mô hình thật.
+Báo cáo cho thuyết trình chỉ chứa trạng thái, thời gian và lý do cảnh báo. Không có họ tên, ngày sinh, số định danh, ảnh, đường dẫn hay hash ảnh.
 
-Khi viết báo cáo, ghi riêng: tỷ lệ trường OCR đúng trên bộ mẫu, các cặp ảnh so khớp đúng/sai, thời gian xử lý và các tình huống quy tắc. Không suy rộng thành hiệu quả chống gian lận thật. Chuẩn bị video dự phòng.
+## Phụ thuộc và lưu trữ
 
-## Nguồn và phần đóng góp
+Đổi ảnh giấy tờ/cách xử lý xóa OCR và mọi kết quả phía sau. Đổi ảnh chân dung xóa kiểm tra chân dung, so khớp và cảnh báo. Đổi câu trả lời xóa kết quả cảnh báo/tổng hợp. Quay lại không tự chạy lại công cụ nếu đầu vào không đổi. Các phiên có trạng thái riêng.
 
-- https://github.com/JaidedAI/EasyOCR — OCR, Apache-2.0.
-- https://github.com/serengil/deepface — so khớp, MIT cho thư viện; cần kiểm tra riêng giấy phép mô hình khi dùng thương mại.
-- https://github.com/gradio-app/gradio — giao diện, Apache-2.0.
-- Ảnh mẫu: `skimage.data.astronaut`, ảnh NASA trong phạm vi công cộng theo mô tả của scikit-image; bản selfie mẫu chỉ giảm nhẹ độ sáng từ cùng ảnh. Nguồn: https://scikit-image.org/docs/stable/api/skimage.data.html#skimage.data.astronaut .
-- Phần riêng của bản mẫu: luồng ChủVí, quy tắc minh bạch, trạng thái kết quả và báo cáo, parser, bộ kiểm thử. Không tuyên bố tự xây dựng mô hình nhận dạng.
+Trạng thái phiên ở RAM, có thời hạn 1 giờ khi dùng Gradio; không tự tạo hồ sơ trên đĩa. Gradio vẫn tạo tệp tạm ảnh, cấu hình dọn hết hạn mỗi 10 phút khi đang chạy. Bắt đầu hồ sơ mới xóa giao diện/trạng thái, không hứa xóa ngay mọi tệp tạm. Có thể đặt GRADIO_TEMP_DIR, dừng app rồi xóa đúng thư mục tạm đã thiết lập khi thực hành xong. Không bật public share cho ảnh nhạy cảm.
 
-Các thư viện giữ giấy phép và điều kiện của tác giả; đây không phải bản cấp phép lại các mô hình đi kèm.
+## Nguồn chính thức để nhóm trích dẫn
 
-## Bản 1.1 — cải thiện ảnh chụp CCCD (19/10/2026)
+- CVS OCR CCCD: https://docs.computervision.com.vn/v3/ocr/cmnd-cccd-passport-blx/
+- CVS Face Matching: https://docs.computervision.com.vn/v3/face-matching/
+- CVS Liveness: https://docs.computervision.com.vn/v2/liveness-verify/
+- DeepFace và anti_spoofing: https://github.com/serengil/deepface
+- Trọng số MiniFASNet: https://github.com/minivision-ai/Silent-Face-Anti-Spoofing
+- EasyOCR: https://www.jaided.ai/easyocr/documentation/
 
-- Mặc định giới hạn cạnh dài ảnh OCR ở 1280 px; cân bằng tốc độ và khả năng đọc chữ. Không phóng ảnh mờ để hứa hẹn phục hồi dữ liệu.
-- Tự đề xuất cắt/căn phối cảnh qua viền tứ giác. Đây là thuật toán hình học, có thể cắt nhầm đồ vật hình chữ nhật. Luôn kiểm tra ảnh xem trước và tắt tự cắt nếu mất chữ.
-- Có chọn xoay 0/90/180/270 độ. Không tự đoán chiều giấy tờ. Chụp sát mặt trước, chữ đủ lớn, đủ góc, tránh phản quang.
-- Ghép dòng theo vị trí, lọc ký tự nhiễu và dòng điểm thấp; nhận nhãn song ngữ Số/No., Họ và tên/Full name, Ngày sinh/Date of birth. Không tự sửa chữ thành số trong số định danh; kiểm tra tính hợp lệ ngày.
-- Chế độ mặc định một lượt. Chỉ bật tăng tương phản khi thiếu trường; tối đa thêm một lượt. Không ghép thông tin mâu thuẫn giữa hai lượt.
-- OCR được trả về trước phần khuôn mặt. Có chế độ chỉ OCR để kiểm tra nhanh; chế độ này không tuyên bố đã xác minh danh tính.
-- Phát hiện/căn mặt một lần mỗi ảnh, giữ yêu cầu đúng một khuôn mặt. Hiển thị thời gian OCR, nạp mô hình, khuôn mặt và tổng thời gian.
-- Chỉ bật một bản demo cùng lúc. Cổng mặc định cố định 7860 để tránh vô tình mở bản cũ ở cổng khác. Dừng bản cũ bằng Ctrl+C trước khi chạy lại. Muốn đổi cổng, đặt CHUVI_PORT.
-
-### Tham khảo Computer Vision Vietnam (CVS)
-
-Tài liệu chính thức về OCR CCCD: https://docs.computervision.com.vn/v3/ocr/cmnd-cccd-passport-blx/
-Tài liệu Face Matching: https://docs.computervision.com.vn/v3/face-matching/
-Tài liệu EasyOCR: https://www.jaided.ai/easyocr/documentation/
-
-CVS mô tả API chuyên biệt cho giấy tờ, ảnh cắt/căn chỉnh, trường dữ liệu và mã cảnh báo; khuyến nghị ảnh HD 1280x720. ChủVí chỉ tham khảo cách tổ chức luồng và kiểm tra đầu vào, KHÔNG dùng mô hình, API hoặc điểm đánh giá của CVS. Bản hiện tại vẫn là EasyOCR + DeepFace chạy CPU cục bộ. Không thể cam kết ngang chất lượng dịch vụ chuyên dụng.
-
-Nếu sau này tích hợp CVS cần tài khoản/quyền API và thống nhất việc truyền ảnh tới nhà cung cấp. Bản này chưa thực hiện truyền ảnh và không chứa khóa API. Chưa có benchmark trên tập căn cước thật của người dùng; ảnh chụp màn hình kết quả lỗi không thay thế ảnh đầu vào để kiểm tra chính xác.
+Nếu tích hợp CVS thật cần tài khoản/quyền API và đồng ý riêng trước khi gửi ảnh sang nhà cung cấp. Bản này chưa gửi ảnh tới dịch vụ bên ngoài. Tham khảo tài liệu không đồng nghĩa đạt chất lượng hay chứng nhận của CVS.

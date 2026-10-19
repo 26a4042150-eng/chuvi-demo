@@ -1,27 +1,36 @@
-# ChủVí
+# ChủVí — eKYC và cảnh báo nguy cơ bị dẫn dụ
 
-Demo học tập bằng Python + Gradio: OCR, so khớp khuôn mặt và cảnh báo nguy cơ bị dẫn dụ theo quy tắc.
+**Chủ đề:** ChủVí — Đề xuất giải pháp ứng dụng eKYC kết hợp cảnh báo nguy cơ bị dẫn dụ khi mở tài khoản ngân hàng trực tuyến.
 
-## Chạy demo
+Bản thực hành Python + Gradio 2.0. OCR nằm trong bước giấy tờ của luồng eKYC, không còn là một công cụ riêng trên màn hình chính. Giao diện thanh bước bên trái, nhập ảnh và xem kết quả bên phải; tham khảo cách tổ chức dịch vụ CVS, dùng thiết kế và tên ChủVí riêng.
 
-- Windows: cài Python 3.12 (64-bit), tải hoặc clone repository, chạy `CHAY_DEMO.bat`.
-- VS Code: mở thư mục dự án, nhấn Ctrl+Shift+B, chọn tác vụ ChuVi: Chay demo.
-- Mở địa chỉ được Terminal in ra. Dừng bằng Ctrl+C.
-- Lần đầu cần mạng để tải thư viện và mô hình.
+## Luồng 7 bước
 
-Xem [hướng dẫn chi tiết](HUONG_DAN.md) và [kết quả kiểm thử](KET_QUA_KIEM_THU.md).
+| Bước | Công việc | Phạm vi hiện tại |
+|---|---|---|
+| 1 | Quyền sử dụng ảnh, đồng ý xử lý | Có chặn xử lý khi chưa đồng ý |
+| 2 | Nhận hai mặt giấy tờ, kiểm tra ảnh, OCR mặt trước | Có cắt/căn/xoay, đọc 3 trường; mặt sau mới nhận ảnh, chưa xác thực |
+| 3 | Người dùng đối chiếu thông tin | Bắt buộc đủ 3 trường và xác nhận; sai phải quay lại |
+| 4 | Thu chân dung và kiểm tra người thật | Có phát hiện một khuôn mặt và passive PAD ảnh tĩnh thử nghiệm; chưa chứng minh live presence |
+| 5 | So khớp mặt giấy tờ với chân dung | Có DeepFace Facenet512, không dùng ảnh đối chiếu riêng thay giấy tờ |
+| 6 | Hỏi quyền chủ động, cảnh báo bị dẫn dụ | Quy tắc R1–R5 từ câu trả lời tự khai |
+| 7 | Tổng hợp hồ sơ | Tách kết quả từng bước, kiểm tra còn thiếu và hướng hỗ trợ; không phê duyệt eKYC/ngân hàng |
 
-## Cộng tác
+## Chạy trên Windows
 
-1. Clone repository về máy.
-2. Trước khi sửa, cập nhật nhánh main và tạo nhánh riêng, ví dụ `feature/ocr`.
-3. Sửa, kiểm tra, commit và push nhánh của mình.
-4. Tạo Pull Request vào main để nhóm trưởng kiểm tra và ghép.
+1. Cài Python 3.12 bản 64-bit và Python Launcher.
+2. Clone/tải toàn bộ mã nguồn. Mở thư mục trong VS Code.
+3. Nhấn **Ctrl+Shift+B** hoặc chạy **CHAY_DEMO.bat**.
+4. Mở http://127.0.0.1:7860, dừng bằng Ctrl+C. Chỉ chạy một máy chủ.
 
-Không đưa ảnh căn cước, ảnh khách hàng, mật khẩu hay khóa API lên Git. Chỉ dùng dữ liệu mẫu được phép chia sẻ.
+Lần đầu tải thư viện và mô hình cần mạng và vài GB dung lượng. Nạp mô hình CPU có thể mất vài phút. Hai mô hình MiniFASNet nhỏ sẽ được tải thêm cho bước 4. Chưa cam kết tốc độ hoặc độ chính xác trên căn cước thực tế.
+
+Xem [hướng dẫn](HUONG_DAN.md) và [kiểm thử](KET_QUA_KIEM_THU.md).
+
+## Cùng làm trong nhóm
+
+Mỗi thành viên tạo nhánh riêng, commit/push và mở Pull Request về main để nhóm trưởng kiểm tra. Không đưa ảnh căn cước thật, ảnh cá nhân, mật khẩu, API key, thư mục .models hoặc .venv lên GitHub. Chỉ dùng bộ mẫu được phép chia sẻ.
 
 ## Giới hạn
 
-Đây là bản mẫu học tập, chưa có liveness hay xác thực giấy tờ thật/giả; không dùng để quyết định mở tài khoản thực tế. Cảnh báo dựa trên câu trả lời tự khai.
-
-Bản 1.1: cắt/căn phối cảnh theo viền, chọn xoay, lọc nhiễu, nhãn song ngữ CCCD, xuất OCR trước phần mặt, hiển thị thời gian và chế độ chỉ OCR. Xem hướng dẫn để biết cách xử lý ảnh chụp và giới hạn; đây vẫn là mô hình cục bộ, chưa tích hợp API CVS.
+Chưa xác thực giấy tờ thật/giả, chip NFC, dữ liệu dân cư, nguồn camera đáng tin cậy hay liveness/video chống deepfake đạt chuẩn. Passive PAD có thể nhận sai. Ngay cả khi mọi tín hiệu cục bộ thuận lợi, hồ sơ vẫn chờ xác minh bổ sung. Đây là bản thực hành, không phải hệ thống mở tài khoản ngân hàng.

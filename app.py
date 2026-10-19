@@ -1,179 +1,269 @@
-"""Run locally with: python app.py"""
+"""ChủVí eKYC 2.0: a gated, session-scoped educational onboarding flow."""
+import html
 import json
 import os
-from time import perf_counter
 from pathlib import Path
-from datetime import datetime, timezone
-os.environ.setdefault('GRADIO_ANALYTICS_ENABLED', 'False')
+os.environ.setdefault('GRADIO_ANALYTICS_ENABLED','False')
 import gradio as gr
-from core import YES, NO, UNKNOWN, evaluate_rules, decision
-from engines import inspect_document, compare_faces
+import workflow as flow
+from core import YES,NO,UNKNOWN
 
-ROOT = Path(__file__).resolve().parent
+ROOT=Path(__file__).resolve().parent
+TITLE='ChủVí — eKYC và cảnh báo nguy cơ bị dẫn dụ'
 
-def analyze_steps(document, selfie, reference, consent, reward, handover, stranger, unsure,
-                  rotation=0, autocrop=True, thorough=False, only_ocr=False, progress=gr.Progress()):
-    started = perf_counter()
-    empty = [['Họ và tên', ''], ['Ngày sinh', ''], ['Số định danh', '']]
-    if not consent:
-        yield ('## Chưa xử lý\nVui lòng xác nhận quyền sử dụng ảnh trước khi chạy.',
-                empty, [], 'Chưa chạy OCR.', 'Chưa so khớp.', 'Chưa đánh giá.', None, '')
-        return
-    risk = evaluate_rules(reward, handover, stranger, unsure)
-    fields, raw = {}, []
-    ocr_ok, face_ok = False, False
-    ocr_status, face_status = 'Chưa có ảnh giấy tờ.', 'Chưa có đủ ảnh để so khớp.'
-    face_result = None
-    preview, timings = None, {}
-    if document:
-        progress(0.15, desc='Đang đọc ảnh bằng OCR; lần đầu có thể cần tải mô hình')
-        try:
-            ocr = inspect_document(document, rotation, autocrop, thorough)
-            fields, raw, preview = ocr['fields'], ocr['rows'], ocr['preview']
-            timings['ocr_seconds'] = ocr['seconds']
-            missing = [key for key, value in fields.items() if not value]
-            ocr_ok = bool(raw) and not missing
-            ocr_status = ('Đã đọc đủ ba trường mẫu. Hãy đối chiếu với ảnh gốc; OCR có thể đọc sai.' if ocr_ok
-                          else 'OCR chưa đọc đủ trường: ' + ', '.join(missing) + '. Không coi ký tự nhiễu là thông tin đã xác minh.')
-            ocr_status += f"\n\n**OCR: {ocr['seconds']:.2f} giây · {ocr['passes']} lượt.** Điểm OCR không phải xác suất thông tin đúng."
-            ocr_status += f" Trong đó nạp mô hình: {ocr.get('model_load_seconds', 0):.2f} giây."
-            ocr_status += '\n\n' + '\n'.join('- ' + note for note in ocr['notes'])
-        except Exception as exc:
-            ocr_status = ('OCR chưa thực hiện được — ' + type(exc).__name__ +
-                          '. Kiểm tra thư viện, kết nối tải mô hình và dung lượng; xem HƯỚNG DẪN. Không dùng kết quả giả thay thế.')
-        # Show OCR immediately instead of waiting for TensorFlow/face model startup.
-        yield ('## Đã xong OCR\nĐang xử lý bước tiếp theo…',
-               [[k, fields.get(k, '')] for k, _ in empty], raw, ocr_status,
-               'Đang chuẩn bị so khớp…' if not only_ocr else 'Chế độ chỉ OCR.',
-               risk['level'] + '\n' + '\n'.join(risk['reasons']), preview, '')
-    if only_ocr:
-        face_status = 'Bạn đã chọn chỉ OCR; chưa chạy so khớp khuôn mặt.'
-    if not only_ocr and selfie and (reference or document):
-        progress(0.6, desc='Đang so khớp khuôn mặt; lần đầu có thể cần tải mô hình')
-        try:
-            face_started = perf_counter()
-            face_result = compare_faces(document, selfie, reference, rotation, autocrop)
-            timings['face_seconds'] = round(perf_counter() - face_started, 2)
-            face_ok = face_result['matched']
-            face_status = (
-                ('KHỚP theo mô hình' if face_ok else 'KHÔNG KHỚP theo mô hình') +
-                f"\n\nKhoảng cách: {face_result['distance']:.4f}; ngưỡng thư viện: {face_result['threshold']:.4f}. "
-                'Đây không phải phần trăm chắc chắn.\n\nNguồn đối chiếu: ' + face_result['reference'] +
-                '.\n\nChưa kiểm tra người thật/chống ảnh chụp lại. Nếu ảnh có nhiều khuôn mặt, hãy chụp lại chỉ một người.'
-            )
-            face_status += f"\n\n**So khớp: {timings['face_seconds']:.2f} giây.**"
-        except Exception as exc:
-            face_status = ('Chưa so khớp được — ' + type(exc).__name__ +
-                           '. Có thể không tìm thấy khuôn mặt hoặc chưa tải được mô hình. Hãy dùng ảnh rõ, một khuôn mặt và xem HƯỚNG DẪN.')
-    title, explanation = decision(ocr_ok, face_ok, risk)
-    progress(0.95, desc='Đang tổng hợp cảnh báo và báo cáo')
-    reasons = '\n'.join('- ' + reason for reason in risk['reasons']) or '- Không có câu trả lời kích hoạt quy tắc; điều này không chứng minh an toàn.'
-    risk_text = ('### ' + risk['level'] + '\n' + reasons +
-                 '\n\nKhông chia sẻ OTP, mật khẩu hoặc quyền điều khiển tài khoản. Nếu chưa rõ mục đích, hãy dừng và hỏi ngân hàng.')
-    summary = ('## ' + title + '\n' + explanation +
-               '\n\n**Phạm vi:** OCR + đối chiếu hai ảnh + quy tắc minh bạch. Không xác nhận căn cước thật, không kết nối ngân hàng, không đọc chip NFC.')
-    timings['total_seconds'] = round(perf_counter() - started, 2)
-    summary += f"\n\n**Tổng thời gian: {timings['total_seconds']:.2f} giây.** Lần đầu có thể chậm do nạp/tải mô hình."
-    report = {
-        'prototype': 'ChuVi 1.1', 'time_utc': datetime.now(timezone.utc).isoformat(),
-        'timings': timings,
-        'result': title, 'ocr_complete': ocr_ok,
-        'missing_fields': [k for k in ('Họ và tên', 'Ngày sinh', 'Số định danh') if not fields.get(k)],
-        'face_comparison': face_result,
-        'rules': risk,
-        'limitations': ['Không kiểm tra người thật', 'Không xác thực giấy tờ hoặc dữ liệu dân cư',
-                        'Câu trả lời tự khai, chưa chứng minh khả năng phát hiện lừa đảo'],
-    }
-    # No names, full identity numbers, answers or images in this report.
-    yield summary, [[k, fields.get(k, '')] for k, _ in empty], raw, ocr_status, face_status, risk_text, preview, json.dumps(report, ensure_ascii=False, indent=2)
+def esc(value):
+    return html.escape(str(value))
 
+def box(title,text,badge='Đang chờ',kind='pending'):
+    return f'<div class="result-card {esc(kind)}"><span class="status-tag">{esc(badge)}</span><h3>{esc(title)}</h3><p>{esc(text)}</p></div>'
 
-def analyze(*args, **kwargs):
-    """Synchronous entry for tests and scripts; UI streams OCR before face matching."""
-    return list(analyze_steps(*args, **kwargs))[-1]
+def pairs(items):
+    return '<div class="kv-grid">'+''.join(f'<div><small>{esc(k)}</small><strong>{esc(v or "Chưa có kết quả")}</strong></div>' for k,v in items)+'</div>'
 
-CSS = '''
-.gradio-container {max-width: 1160px !important; margin: auto;}
-#hero {background: linear-gradient(120deg,#102b46,#126a6a); padding: 28px; border-radius: 18px;}
-#hero * {color: white !important;}
-footer {display: none !important;}
+def document_card(state):
+    d=state.get('document')
+    if not d:
+        return box('Thông tin giấy tờ','Thêm ảnh hai mặt và bấm Xử lý giấy tờ. OCR là một phần trong eKYC.')
+    if d['status']=='error':
+        return box('Chưa đọc được giấy tờ','Lỗi '+d.get('error','Unknown')+'. Hãy kiểm tra ảnh, mô hình và thử lại. Không có dữ liệu thay thế.','Cần thử lại','warn')
+    status='Đọc đủ 3 trường' if d['status']=='complete' else 'Còn thiếu thông tin'
+    notes=' '.join(d.get('notes',[]))
+    return ('<div class="result-card"><span class="status-tag">'+esc(status)+'</span><h3>Kết quả đọc giấy tờ</h3>'
+            +pairs([(k,d['fields'].get(k)) for k in flow.REQUIRED])
+            +f'<p>Thời gian OCR: {d["seconds"]:.2f} giây. Hãy kiểm tra với ảnh gốc.</p>'
+            +f'<p>{esc(d["back_check"])}</p><details><summary>Gợi ý chất lượng ảnh</summary><p>{esc(notes)}</p></details>'
+            +'<div class="result-note">Chưa xác thực căn cước thật/giả, NFC hoặc dữ liệu dân cư.</div></div>')
+
+def portrait_card(state):
+    p=state.get('portrait')
+    if not p:
+        return box('Kiểm tra chân dung','Chụp một ảnh chính diện rõ. Bước này kiểm tra số khuôn mặt và tín hiệu chống ảnh giả mạo.')
+    if p['status']=='error':
+        return box('Chưa kiểm tra được chân dung','Lỗi '+p.get('error','Unknown')+'. Có thể ảnh không có đúng một khuôn mặt hoặc mô hình chưa sẵn sàng. Hồ sơ sẽ cần kiểm tra thêm.','Chưa có kết quả','warn')
+    signal='Chưa thấy tín hiệu giả mạo theo mô hình' if p['pad_signal'] else 'Có tín hiệu ảnh giả mạo theo mô hình'
+    return (box(signal,'Đây là kiểm tra ảnh tĩnh thử nghiệm. Kết quả không chứng minh người thật đang hiện diện và có thể sai.',
+                'Cần xác minh bổ sung','warn')+f'<div class="detail-card">'+pairs([('Khuôn mặt',str(p['face_count'])),('Thời gian',f'{p["seconds"]:.2f} giây')])
+            +f'<details><summary>Chi tiết mô hình</summary><p>{esc(p["model"])} · Điểm tín hiệu: {p["model_score"]:.4f}. Không phải xác suất danh tính đúng. Chưa đo hiệu quả trên tập kiểm thử độc lập.</p></details></div>')
+
+def matching_card(state):
+    m=state.get('matching')
+    if not m:
+        return box('Đối chiếu khuôn mặt','So sánh khuôn mặt trên mặt trước giấy tờ với ảnh chân dung đã dùng ở bước 4.')
+    if m['status']=='error':
+        return box('Chưa so khớp được','Lỗi '+m.get('error','Unknown')+'. Không coi lỗi công cụ là khớp khuôn mặt.','Cần kiểm tra thêm','warn')
+    return (box('Hai ảnh khớp theo mô hình' if m['matched'] else 'Hai ảnh không khớp theo mô hình',
+                'Kết quả chỉ đối chiếu hai ảnh. Không thay thế kiểm tra người thật hay xác thực giấy tờ.',
+                'Đã đối chiếu' if m['matched'] else 'Cần kiểm tra thêm','done' if m['matched'] else 'warn')
+            +'<div class="detail-card">'+pairs([('Khoảng cách / Ngưỡng',f'{m["distance"]:.4f} / {m["threshold"]:.4f}'),('Thời gian',f'{m["seconds"]:.2f} giây')])
+            +'<p>Khoảng cách thấp hơn ngưỡng được mô hình coi là khớp; không quy đổi thành phần trăm chắc chắn.</p></div>')
+
+def summary_card(state):
+    report=flow.public_report(state)
+    checks=report['checks']
+    rows=[('Quyền sử dụng ảnh','Đã đồng ý' if checks['consent'] else 'Chưa đồng ý'),
+          ('Đọc thông tin mặt trước','Đủ 3 trường' if checks['ocr_complete'] else 'Chưa đủ'),
+          ('Ảnh mặt sau','Đã nhận, chưa xác thực' if checks['back_received'] else 'Chưa nhận'),
+          ('Đối chiếu thông tin','Người dùng đã đối chiếu' if checks['information_reviewed'] else 'Chưa đối chiếu'),
+          ('Chống ảnh giả mạo','Chưa thấy tín hiệu' if checks['passive_pad_signal'] is True else 'Cần kiểm tra thêm'),
+          ('Người thật đang hiện diện','Chưa xác nhận'),
+          ('So khớp khuôn mặt','Khớp theo mô hình' if checks['face_matched'] is True else 'Chưa khớp / chưa có kết quả'),
+          ('Giấy tờ thật, NFC, dữ liệu dân cư','Chưa tích hợp')]
+    risk=report.get('rules') or {}
+    reasons=''.join('<li>'+esc(reason)+'</li>' for reason in risk.get('reasons',[]))
+    return ('<div class="result-card"><span class="status-tag">Hồ sơ minh họa</span><h3>'+esc(report['result'])+'</h3>'
+            +pairs(rows)+'<ul>'+reasons+'</ul><div class="result-note">Chưa phê duyệt eKYC, chưa mở tài khoản ngân hàng. Kết quả cần được người có thẩm quyền kiểm tra.</div></div>')
+
+def sidebar(state):
+    step=state['step']
+    items=''.join(f'<div class="step-item {"active" if i==step else "past" if i<step else ""}"><span>{"✓" if i<step else i+1}</span><div>{esc(label)}</div></div>' for i,label in enumerate(flow.STEPS))
+    return '<div class="brand">ChủVí<span>ĐỊNH DANH CÓ CHỦ ĐỘNG</span></div><div class="side-caption">QUY TRÌNH eKYC</div>'+items+'<div class="side-foot">Bản thực hành 2.0<br>Xử lý trên máy của bạn</div>'
+
+CSS='''
+:root {--navy:#071e30;--red:#ec253e;--muted:#607186;--border:#e2e8ef;}
+.gradio-container {max-width:1500px!important;margin:auto!important;background:#f4f7fb!important;font-family:Arial,sans-serif!important;}
+footer {display:none!important;} #shell{gap:0!important;align-items:stretch!important;}
+#sidebar {background:var(--navy)!important;border-radius:16px 0 0 16px!important;padding:0!important;min-width:245px!important;}
+#sidebar .html-container{padding:0!important;} .brand{font-size:32px;font-weight:800;color:white;padding:32px 25px;border-bottom:3px solid var(--red);letter-spacing:-1px;}
+.brand span{display:block;font-size:9px;letter-spacing:1.5px;font-weight:500;margin-top:8px;color:#a7c8d7;}
+.side-caption{font-size:10px;letter-spacing:1.5px;color:#82a7ba;padding:28px 24px 12px;}
+.step-item{display:flex;gap:12px;align-items:center;color:#9fb5c5;padding:17px 22px;font-size:13px;line-height:1.4;}
+.step-item span{border:1px solid #345064;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;font-size:12px;}
+.step-item div{color:inherit!important;}.step-item{color:#adc1d0!important;}.step-item.active{color:#fff!important;}
+.stage-panel{--block-background-fill:#fff;--background-fill-secondary:#fff;--panel-background-fill:#fff;background:#fff!important;border:none!important;}
+.stage-panel>.styler{background:#fff!important;}.result-card details,.result-card details summary{color:#c1ccda!important;}
+.step-item.active{background:#173346;color:white;border-left:4px solid var(--red);padding-left:18px;}.step-item.active span{background:var(--red);border-color:var(--red);color:white;}
+.step-item.past span{color:#8ce1cd;border-color:#417c79;}.side-foot{color:#91aabb;font-size:11px;padding:32px 25px;line-height:1.7;}
+#main{padding:26px 30px!important;background:white;border-radius:0 16px 16px 0!important;}
+.topbar{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:18px;margin-bottom:12px;color:#66778a;font-size:12px;}
+.topbar b{font-size:16px;color:#102b3d;}.pill{border:1px solid #d8e7e4;background:#f0faf6;padding:7px 11px;border-radius:30px;color:#186659;}
+.progress-label{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#63758b;margin:10px 0;}.progress-label b{color:#183247;font-size:17px;}.progress-track{height:5px;background:#eef1f5;border-radius:10px;margin-bottom:20px;}.progress-track i{display:block;height:5px;background:var(--red);border-radius:10px;}
+.result-card{background:#17212d;color:#f3f6fb;padding:24px;border-radius:12px;min-height:290px;box-sizing:border-box;}.result-card h3{color:white!important;font-size:20px!important;margin:16px 0!important;line-height:1.5;}
+.result-card p,.result-card li{color:#c1ccda;font-size:13px;line-height:1.8;}.status-tag{display:inline-block;background:#334458;border-radius:24px;padding:6px 11px;font-size:11px;color:#deebf6;}.done .status-tag{background:#164f44;color:#b3f4d3;}.warn .status-tag{background:#62451e;color:#ffe2ac;}
+.kv-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin:18px 0;}.kv-grid small{display:block;font-size:11px;color:#92a3b8;margin-bottom:7px;}.kv-grid strong{display:block;font-size:14px;color:#f2f6fc;overflow-wrap:anywhere;}.result-note{font-size:12px;color:#ffdfb4;border-top:1px solid #374557;margin-top:20px;padding-top:16px;line-height:1.7;}
+.detail-card{padding:18px 22px;border:1px solid #dde4ec;border-radius:12px;margin-top:12px;}.detail-card .kv-grid small{color:#66768a;}.detail-card .kv-grid strong{color:#1c3449;}.detail-card p,.detail-card details{font-size:12px;color:#64748b;line-height:1.7;}
+.result-card details{font-size:12px;color:#c1ccda;line-height:1.7;}.result-card summary{cursor:pointer;}
+.notice{padding:12px 16px;border:1px solid #f0d2ab;border-radius:9px;color:#8b4e13;background:#fffbf2;font-size:13px;line-height:1.6;}
+.gradio-container button.primary{background:var(--red)!important;border-color:var(--red)!important;color:white!important;}.helpbox{font-size:12px;line-height:1.8;color:#607186;background:#f5f8fb;padding:15px 18px;border-radius:10px;}
+@media(max-width:800px){#sidebar{border-radius:12px!important;min-width:100%!important;}.brand{padding:18px 22px;}.side-caption,.side-foot{display:none;}.step-item{display:inline-flex;padding:8px 10px;font-size:11px;}.step-item.active{padding-left:10px;}.step-item span{width:22px;height:22px;}#main{padding:18px!important;}.kv-grid{grid-template-columns:1fr;}.topbar{gap:12px;}}
 '''
 
 def build_app():
-    with gr.Blocks(title='ChủVí — Bản mẫu học tập', delete_cache=(600, 600)) as demo:
-        gr.Markdown('# ChủVí\nMở tài khoản với sự hiểu biết và quyền chủ động của bạn.\n\n**Bản mẫu học tập • Chạy cục bộ • Chưa phải hệ thống eKYC ngân hàng**', elem_id='hero')
-        gr.Markdown('**Bản 1.1** · Chỉ dùng ảnh mẫu hoặc ảnh bạn có quyền sử dụng. Xử lý trên máy; lần đầu nạp mô hình có thể mất hàng chục giây, tải mô hình lần đầu cần mạng. Xem thời gian riêng ở từng tab. Kết quả không phải phê duyệt mở tài khoản.')
-        with gr.Row():
-            with gr.Column():
-                gr.Markdown('### 1 · Giấy tờ và khuôn mặt')
-                document = gr.Image(type='filepath', label='Ảnh giấy tờ / phiếu dữ liệu mẫu', sources=['upload'], height=220)
-                gr.Markdown('**Chụp mặt trước thẻ**, sát khung hình, đủ bốn góc, chữ nằm ngang, tránh lóa. Đọc được chữ khi phóng to ảnh mới có cơ hội OCR tốt.')
-                with gr.Accordion('Chỉnh ảnh và tốc độ OCR', open=True):
-                    rotation = gr.Dropdown([('Giữ nguyên', 0), ('90° theo chiều kim đồng hồ', 90), ('180°', 180), ('270° theo chiều kim đồng hồ', 270)], value=0, label='Xoay ảnh giấy tờ')
-                    autocrop = gr.Checkbox(value=True, label='Tự tìm viền và cắt thẻ — tắt nếu ảnh xem trước bị cắt sai')
-                    thorough = gr.Checkbox(value=False, label='Thử thêm lượt tăng tương phản nếu thiếu trường (chậm hơn)')
-                    only_ocr = gr.Checkbox(value=False, label='Chỉ thử OCR, bỏ qua so khớp mặt')
-                selfie = gr.Image(type='filepath', label='Ảnh selfie (một khuôn mặt rõ)', sources=['upload', 'webcam'], height=220)
-                with gr.Accordion('Ảnh đối chiếu riêng (tùy chọn)', open=False):
-                    gr.Markdown('Nếu để trống, hệ thống tìm khuôn mặt trên ảnh giấy tờ. Nếu tải ảnh riêng, kết quả chỉ là so khớp hai ảnh, không chứng minh ảnh thuộc giấy tờ.')
-                    reference = gr.Image(type='filepath', label='Ảnh chân dung đối chiếu riêng', sources=['upload'], height=220)
-                consent = gr.Checkbox(label='Tôi có quyền sử dụng các ảnh và đồng ý xử lý cục bộ cho bài thực hành.', value=False)
-                sample_button = gr.Button('Dùng bộ ảnh mẫu để thử chức năng')
-                gr.Markdown('Bộ mẫu gồm phiếu giả lập và hai phiên bản của cùng ảnh NASA; chỉ kiểm tra luồng chương trình, không đo độ chính xác nhận dạng.')
-            with gr.Column():
-                gr.Markdown('### 2 · Bạn có đang chủ động mở tài khoản?\nCâu trả lời dùng để chọn cảnh báo hỗ trợ, không kết luận gian lận.')
-                choices = [NO, YES, UNKNOWN]
-                reward = gr.Radio(choices, value=UNKNOWN, label='Có ai hứa trả tiền/tặng quà để bạn mở tài khoản?')
-                handover = gr.Radio(choices, value=UNKNOWN, label='Bạn có dự định giao mật khẩu, OTP hoặc quyền sử dụng tài khoản?')
-                stranger = gr.Radio(choices, value=UNKNOWN, label='Bạn có đang mở tài khoản theo yêu cầu của người lạ?')
-                unsure = gr.Radio(choices, value=UNKNOWN, label='Bạn có chưa hiểu hoặc chưa tự quyết định mục đích mở tài khoản?')
-                gr.Markdown('**Điền nhanh tình huống minh họa**')
-                with gr.Row():
-                    normal_case = gr.Button('Tự sử dụng', size='sm')
-                    handover_case = gr.Button('Giao tài khoản', size='sm')
-                    unsure_case = gr.Button('Chưa hiểu', size='sm')
-                normal_case.click(lambda: [NO, NO, NO, NO], outputs=[reward, handover, stranger, unsure])
-                handover_case.click(lambda: [YES, YES, YES, NO], outputs=[reward, handover, stranger, unsure])
-                unsure_case.click(lambda: [NO, NO, NO, YES], outputs=[reward, handover, stranger, unsure])
-                run = gr.Button('Chạy kiểm tra bản mẫu', variant='primary')
-                reset = gr.ClearButton(value='Xóa ảnh và kết quả')
-        summary = gr.Markdown('## Sẵn sàng\nTải ảnh và chọn câu trả lời, sau đó bấm Chạy kiểm tra.')
-        with gr.Tabs():
-            with gr.Tab('Thông tin OCR'):
-                ocr_status = gr.Markdown('Chưa chạy OCR.')
-                preview = gr.Image(label='Ảnh sau cắt/xoay — kiểm tra còn đủ chữ không', interactive=False, height=260)
-                fields = gr.Dataframe(headers=['Trường', 'Kết quả OCR — cần đối chiếu'], datatype=['str','str'], interactive=False)
-                raw = gr.Dataframe(headers=['Dòng chữ sau lọc nhiễu', 'Điểm OCR trung bình (không phải xác suất đúng)'], datatype=['str','number'], interactive=False)
-            with gr.Tab('So khớp khuôn mặt'):
-                face_status = gr.Markdown('Chưa so khớp.')
-            with gr.Tab('Cảnh báo ChủVí'):
-                risk_text = gr.Markdown('Chưa đánh giá.')
-            with gr.Tab('Báo cáo nhân viên — minh họa'):
-                gr.Markdown('Báo cáo không chứa tên, số định danh hoặc ảnh. Không phải hồ sơ của ngân hàng.')
-                report = gr.Code(language='json', label='Có thể sao chép để minh họa báo cáo')
-        outputs = [summary, fields, raw, ocr_status, face_status, risk_text, preview, report]
-        inputs = [document, selfie, reference, consent, reward, handover, stranger, unsure, rotation, autocrop, thorough, only_ocr]
-        sample_button.click(lambda: (str(ROOT / 'samples' / 'phieu_du_lieu_mau.png'),
-                                     str(ROOT / 'samples' / 'selfie_mau.png'),
-                                     str(ROOT / 'samples' / 'chan_dung_mau.png')),
-                            outputs=[document, selfie, reference])
-        def lock_inputs():
-            return [gr.update(interactive=False) for _ in inputs + [run, reset, sample_button, normal_case, handover_case, unsure_case]]
-        def unlock_inputs():
-            return [gr.update(interactive=True) for _ in inputs + [run, reset, sample_button, normal_case, handover_case, unsure_case]]
-        submission = run.click(lock_inputs, outputs=inputs + [run, reset, sample_button, normal_case, handover_case, unsure_case], queue=False)
-        computation = submission.then(analyze_steps, inputs=inputs, outputs=outputs, concurrency_limit=1)
-        computation.then(unlock_inputs, outputs=inputs + [run, reset, sample_button, normal_case, handover_case, unsure_case], queue=False)
-        # Never display stale results after changing any input.
-        def invalidate():
-            return ('## Đầu vào đã thay đổi\nBấm Chạy kiểm tra để tạo kết quả mới.', [], [], 'Chưa chạy lại.', 'Chưa chạy lại.', 'Chưa đánh giá lại.', None, '')
-        for component in inputs:
-            component.change(invalidate, outputs=outputs, queue=False)
-        reset.add(inputs + outputs)
-        with gr.Accordion('Phạm vi và lưu trữ', open=False):
-            gr.Markdown('Không có API trả phí, không gửi ảnh tới dịch vụ OCR bên ngoài. Gradio tạo tệp tạm cho ảnh; ứng dụng cấu hình dọn tệp tạm định kỳ khi đang chạy. Dùng nút Xóa để xóa giao diện; dừng ứng dụng và xóa thư mục tạm nếu cần xóa ngay trên đĩa. Báo cáo không được tự lưu. Các quy tắc chưa được hiệu chuẩn trên dữ liệu gian lận thực tế. Không dùng biểu cảm khuôn mặt để suy đoán nói dối hoặc ép buộc.')
-    return demo
+    with gr.Blocks(title=TITLE,delete_cache=(600,600)) as app:
+        session=gr.State(flow.fresh_session,time_to_live=3600)
+        with gr.Row(elem_id='shell'):
+            with gr.Column(scale=1,min_width=245,elem_id='sidebar'):
+                nav=gr.HTML(sidebar(flow.fresh_session()))
+            with gr.Column(scale=4,min_width=540,elem_id='main'):
+                gr.HTML('<div class="topbar"><b>ChủVí / Định danh trực tuyến</b><span class="pill">Bản thực hành · Chạy cục bộ</span></div>')
+                progress=gr.HTML()
+                notice=gr.HTML()
+                panels=[]
+                with gr.Group(visible=True,elem_classes=["stage-panel"]) as p0:
+                    gr.Markdown('## Bạn hiểu rõ trước khi bắt đầu\nChủVí kết hợp quy trình định danh điện tử với cảnh báo nguy cơ bị dẫn dụ khi mở tài khoản ngân hàng trực tuyến.')
+                    gr.HTML('<div class="helpbox"><b>Quy trình gồm 7 bước</b><br>Đồng ý → Giấy tờ hai mặt & OCR → Đối chiếu thông tin → Chân dung & chống giả mạo ảnh → So khớp khuôn mặt → Cảnh báo ChủVí → Tổng hợp hồ sơ.</div>')
+                    gr.Markdown('Ảnh chỉ xử lý trên máy, có tệp tạm của Gradio. Chỉ dùng ảnh bạn có quyền sử dụng. Không gửi ảnh tới CVS hay ngân hàng. Bản mẫu chưa thể xác thực căn cước thật/giả, dữ liệu dân cư hoặc chứng minh người thật đang hiện diện.')
+                    consent=gr.Checkbox(label='Tôi có quyền sử dụng ảnh và đồng ý xử lý cục bộ cho bài thực hành.',value=False)
+                    start=gr.Button('Bắt đầu định danh',variant='primary')
+                panels.append(p0)
+                with gr.Group(visible=False,elem_classes=["stage-panel"]) as p1:
+                    gr.Markdown('## Ảnh giấy tờ tùy thân\nChọn mặt trước và mặt sau CCCD/căn cước. Chụp sát thẻ, đủ bốn góc, tránh lóa và để chữ đúng chiều.')
+                    with gr.Row():
+                        with gr.Column(scale=1):
+                            with gr.Row():
+                                front=gr.Image(type='filepath',label='Mặt trước',sources=['upload'],height=220)
+                                back=gr.Image(type='filepath',label='Mặt sau',sources=['upload'],height=220)
+                            sample_docs=gr.Button('Dùng phiếu mẫu hai mặt (không phải căn cước)')
+                            with gr.Accordion('Chỉnh ảnh mặt trước',open=False):
+                                rotation=gr.Dropdown([('Giữ nguyên',0),('Xoay 90°',90),('Xoay 180°',180),('Xoay 270°',270)],value=0,label='Xoay theo chiều kim đồng hồ')
+                                autocrop=gr.Checkbox(value=True,label='Tự cắt/căn thẻ — tắt nếu ảnh xem trước bị mất chữ')
+                                thorough=gr.Checkbox(value=False,label='Thử thêm lượt tăng tương phản nếu thiếu trường')
+                            process_doc=gr.Button('Xử lý giấy tờ',variant='primary')
+                        with gr.Column(scale=1):
+                            doc_result=gr.HTML(document_card(flow.fresh_session()))
+                            with gr.Accordion('Ảnh mặt trước sau xử lý',open=False):
+                                preview=gr.Image(interactive=False,label='Kiểm tra còn đủ chữ và đúng chiều',height=230)
+                    gr.Markdown('**Mặt sau:** bản cục bộ mới nhận ảnh và gợi ý chất lượng, chưa OCR mặt sau hay kiểm tra hai ảnh thuộc cùng một thẻ. Lần đầu nạp mô hình có thể mất vài phút.')
+                    with gr.Row():
+                        back1=gr.Button('Quay lại')
+                        next1=gr.Button('Đối chiếu thông tin →',variant='primary')
+                panels.append(p1)
+                with gr.Group(visible=False,elem_classes=["stage-panel"]) as p2:
+                    gr.Markdown('## Đối chiếu thông tin trên giấy tờ\nSo sánh từng trường với ảnh gốc. OCR đọc được không có nghĩa giấy tờ là thật.')
+                    review_result=gr.HTML()
+                    review=gr.Checkbox(label='Tôi đã đối chiếu họ tên, ngày sinh và số định danh với ảnh gốc; thông tin đang đúng.',value=False)
+                    with gr.Row():
+                        back2=gr.Button('Thông tin sai / chụp lại')
+                        next2=gr.Button('Xác nhận & chụp chân dung →',variant='primary')
+                panels.append(p2)
+                with gr.Group(visible=False,elem_classes=["stage-panel"]) as p3:
+                    gr.Markdown('## Chân dung & kiểm tra người thật\nNhìn thẳng, bỏ khẩu trang/kính tối, đủ sáng và chỉ có một người. Ưu tiên chụp bằng camera.')
+                    with gr.Row():
+                        with gr.Column():
+                            selfie=gr.Image(type='filepath',sources=['webcam','upload'],label='Chụp chân dung / tải ảnh được phép sử dụng',height=310)
+                            sample_selfie=gr.Button('Dùng ảnh chân dung mẫu có sẵn')
+                            gr.Markdown('Ảnh mẫu là ảnh NASA có sẵn, không dùng để chứng minh người thật. Chụp qua camera ở đây cũng chưa xác nhận nguồn video đáng tin cậy.')
+                            process_live=gr.Button('Kiểm tra chân dung & chống ảnh giả mạo',variant='primary')
+                        with gr.Column():
+                            live_result=gr.HTML(portrait_card(flow.fresh_session()))
+                    gr.HTML('<div class="helpbox"><b>Phạm vi liveness:</b> dùng mô hình chống giả mạo ảnh tĩnh thử nghiệm. Chưa có thử thách quay đầu/ngẫu nhiên, video chống phát lại hoặc phát hiện deepfake đạt chuẩn. Kết quả luôn cần xác minh bổ sung.</div>')
+                    with gr.Row():
+                        back3=gr.Button('Quay lại thông tin')
+                        next3=gr.Button('Tiếp tục so khớp →',variant='primary')
+                panels.append(p3)
+                with gr.Group(visible=False,elem_classes=["stage-panel"]) as p4:
+                    gr.Markdown('## So khớp khuôn mặt\nSo sánh khuôn mặt trên giấy tờ với chính ảnh chân dung ở bước trước. Không dùng ảnh đối chiếu khác thay ảnh giấy tờ.')
+                    match_result=gr.HTML(matching_card(flow.fresh_session()))
+                    process_match=gr.Button('So khớp giấy tờ và chân dung',variant='primary')
+                    with gr.Row():
+                        back4=gr.Button('Chụp lại chân dung')
+                        next4=gr.Button('Kiểm tra quyền chủ động →',variant='primary')
+                panels.append(p4)
+                with gr.Group(visible=False,elem_classes=["stage-panel"]) as p5:
+                    gr.Markdown('## ChủVí · Bạn có đang tự quyết định?\nNgay cả khi khuôn mặt khớp, người mở tài khoản vẫn có thể bị dẫn dụ. Câu trả lời giúp xác định nội dung hỗ trợ, không kết luận gian lận.')
+                    with gr.Row():
+                        with gr.Column(scale=3):
+                            choices=[NO,YES,UNKNOWN]
+                            reward=gr.Radio(choices,value=UNKNOWN,label='Có ai hứa trả tiền hoặc tặng quà để bạn mở tài khoản?')
+                            handover=gr.Radio(choices,value=UNKNOWN,label='Bạn có dự định giao mật khẩu, OTP hoặc quyền sử dụng tài khoản?')
+                            stranger=gr.Radio(choices,value=UNKNOWN,label='Bạn có đang làm theo yêu cầu của người lạ?')
+                            unsure=gr.Radio(choices,value=UNKNOWN,label='Bạn có chưa hiểu hoặc chưa tự quyết định mục đích mở tài khoản?')
+                            with gr.Row():
+                                normal=gr.Button('Minh họa: tự sử dụng',size='sm')
+                                induced=gr.Button('Minh họa: giao tài khoản',size='sm')
+                        with gr.Column(scale=2):
+                            gr.HTML(box('Quyền chủ động là của bạn','Không cung cấp OTP, mật khẩu hoặc giao quyền điều khiển tài khoản. Nếu bị thúc ép, hãy tạm dừng và liên hệ ngân hàng qua kênh chính thức.','ChủVí đồng hành','warn'))
+                    with gr.Row():
+                        back5=gr.Button('Quay lại so khớp')
+                        finish=gr.Button('Tổng hợp hồ sơ →',variant='primary')
+                panels.append(p5)
+                with gr.Group(visible=False,elem_classes=["stage-panel"]) as p6:
+                    gr.Markdown('## Kết quả hồ sơ eKYC minh họa\nTổng hợp những bước đã chạy và những kiểm tra còn thiếu. Không tự phê duyệt tài khoản.')
+                    summary=gr.HTML()
+                    with gr.Accordion('Báo cáo dùng cho thuyết trình — không chứa thông tin định danh',open=False):
+                        report=gr.Code(language='json',label='Báo cáo trạng thái')
+                    with gr.Row():
+                        back6=gr.Button('Xem lại cảnh báo')
+                        restart=gr.Button('Bắt đầu hồ sơ mới',variant='primary')
+                panels.append(p6)
+                with gr.Accordion('Bạn cần hỗ trợ ngay?',open=False):
+                    gr.Markdown('Bạn có thể dừng ở bất kỳ bước nào. Không giao OTP/mật khẩu cho người khác. Liên hệ ngân hàng bằng ứng dụng, website hoặc số điện thoại chính thức bạn tự kiểm tra. ChủVí không gọi điện hay gửi hồ sơ của bạn cho bất kỳ ai.')
+        common=[session,nav,progress,notice]+panels+[doc_result,review_result,live_result,match_result,summary,report]
+        def draw(s,message=''):
+            step=s['step']
+            bar=f'<div class="progress-label"><b>{step+1:02d} · {esc(flow.STEPS[step])}</b><span>Bước {step+1} / 7</span></div><div class="progress-track"><i style="width:{(step+1)/7*100:.2f}%"></i></div>'
+            warning=f'<div class="notice">{esc(message)}</div>' if message else ''
+            return [s,sidebar(s),bar,warning]+[gr.update(visible=i==step) for i in range(7)]+[
+                document_card(s),document_card(s),portrait_card(s),matching_card(s),summary_card(s),
+                json.dumps(flow.public_report(s),ensure_ascii=False,indent=2) if step==6 else '']
+        def action(method):
+            def callback(s,*args):
+                try:
+                    return draw(method(s,*args))
+                except flow.FlowError as exc:
+                    return draw(s,str(exc))
+            return callback
+        event_options={'concurrency_id':'ekyc','concurrency_limit':1}
+        start.click(action(flow.accept_consent),[session,consent],common,**event_options)
+        def run_documents(s,*args):
+            try:
+                changed,image=flow.process_documents(s,*args)
+                return draw(changed)+[image]
+            except flow.FlowError as exc:
+                return draw(s,str(exc))+[None]
+        process_doc.click(run_documents,[session,front,back,rotation,autocrop,thorough],common+[preview],**event_options)
+        next1.click(action(flow.open_review),session,common,**event_options)
+        next2.click(action(flow.confirm_review),[session,review],common,**event_options)
+        process_live.click(action(flow.process_portrait),[session,selfie],common,**event_options)
+        next3.click(action(flow.open_matching),session,common,**event_options)
+        process_match.click(action(flow.process_matching),session,common,**event_options)
+        next4.click(action(flow.open_risk),session,common,**event_options)
+        finish.click(action(flow.finish_risk),[session,reward,handover,stranger,unsure],common,**event_options)
+        for button,destination in [(back1,0),(back2,1),(back3,2),(back4,3),(back5,4),(back6,5)]:
+            button.click(action(lambda s,target=destination:flow.back_to(s,target)),session,common,**event_options)
+        def changed_doc(s):
+            return draw(flow.invalidate(s,1),'Ảnh hoặc cách xử lý giấy tờ đã đổi. Hãy xử lý lại; kết quả các bước sau đã được xóa.')+[None,False]
+        for component in (front,back,rotation,autocrop,thorough):
+            component.change(changed_doc,session,common+[preview,review],**event_options)
+        def changed_selfie(s):
+            return draw(flow.invalidate(s,3),'Ảnh chân dung đã đổi. Hãy kiểm tra lại chân dung và so khớp.')
+        selfie.change(changed_selfie,session,common,**event_options)
+        def changed_review(s):
+            return draw(flow.invalidate(s,2))
+        review.change(changed_review,session,common,**event_options)
+        for answer in (reward,handover,stranger,unsure):
+            answer.change(lambda s:draw(flow.invalidate(s,5)),session,common,**event_options)
+        consent.change(lambda s:draw(flow.fresh_session()),session,common,**event_options)
+        sample_docs.click(lambda:(str(ROOT/'samples/front_ekyc_demo.png'),str(ROOT/'samples/back_ekyc_demo.png')),
+                          outputs=[front,back],**event_options)
+        sample_selfie.click(lambda:str(ROOT/'samples/selfie_mau.png'),outputs=selfie,**event_options)
+        normal.click(lambda:[NO,NO,NO,NO],outputs=[reward,handover,stranger,unsure],**event_options)
+        induced.click(lambda:[YES,YES,YES,NO],outputs=[reward,handover,stranger,unsure],**event_options)
+        def reset():
+            return draw(flow.fresh_session())+[None,None,None,False,False,UNKNOWN,UNKNOWN,UNKNOWN,UNKNOWN,0,True,False,None]
+        restart.click(reset,outputs=common+[front,back,selfie,consent,review,reward,handover,stranger,unsure,rotation,autocrop,thorough,preview],**event_options)
+        app.load(lambda:draw(flow.fresh_session()),outputs=common,**event_options)
+    return app
 
-if __name__ == '__main__':
-    build_app().queue().launch(server_name='127.0.0.1', server_port=int(os.environ.get('CHUVI_PORT', '7860')),
-                               inbrowser=True, share=False, css=CSS)
+if __name__=='__main__':
+    build_app().queue().launch(server_name='127.0.0.1',server_port=int(os.environ.get('CHUVI_PORT','7860')),inbrowser=True,share=False,css=CSS)
+
