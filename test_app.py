@@ -7,7 +7,7 @@ from unittest.mock import patch
 from PIL import Image
 import workflow as flow
 from core import YES,NO,UNKNOWN,face_similarity
-from app import build_app,document_card,matching_card
+from app import build_app,document_card,matching_card,menu_items
 
 FIELDS={'Họ và tên':'NGƯỜI MẪU','Ngày sinh':'01/01/2000','Số định danh':'999123456789'}
 OCR={'fields':FIELDS,'rows':[['sample',.9]],'preview':None,'notes':[],'seconds':.1}
@@ -155,6 +155,21 @@ class TestWorkflow(unittest.TestCase):
 
     def test_back_navigation_cannot_jump_forward(self):
         with self.assertRaises(flow.FlowError): flow.back_to(flow.fresh_session(),5)
+
+    def test_menu_only_enables_steps_before_current(self):
+        for current in range(7):
+            items=menu_items(current)
+            self.assertEqual([item['interactive'] for item in items],[i<current for i in range(7)])
+            self.assertEqual([item['variant']=='primary' for item in items],[i==current for i in range(7)])
+
+    def test_back_navigation_preserves_results_but_cannot_jump_to_later_visited_step(self):
+        original=self.completed()
+        previous=flow.back_to(original,1)
+        self.assertEqual(previous['step'],1)
+        for key in ['document','reviewed','portrait','matching','risk']:
+            self.assertEqual(previous[key],original[key])
+        self.assertEqual(original['step'],6)
+        with self.assertRaises(flow.FlowError): flow.back_to(previous,2)
 
     def test_interface_builds(self):
         app=build_app()

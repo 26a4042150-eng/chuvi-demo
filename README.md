@@ -38,3 +38,5 @@ Chưa xác thực giấy tờ thật/giả, chip NFC, dữ liệu dân cư, ngu�
 ## Cập nhật điều kiện so khớp
 
 Điểm tương đồng được quy đổi từ khoảng cách cosine thành % (không phải xác suất xác minh đúng). Chỉ điểm trên 75,00% mới báo khớp; từ 75,00% trở xuống yêu cầu chụp lại và chặn bước tiếp theo. Xem công thức và giới hạn trong HUONG_DAN.md.
+
+Menu bên trái cho phép quay lại các bước trước bước hiện tại. Không dùng menu để nhảy tới bước phía sau; đi tiếp bằng nút và điều kiện trong từng bước.

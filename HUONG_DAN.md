@@ -73,3 +73,7 @@ Trạng thái phiên ở RAM, có thời hạn 1 giờ khi dùng Gradio; không 
 
 Nếu tích hợp CVS thật cần tài khoản/quyền API và đồng ý riêng trước khi gửi ảnh sang nhà cung cấp. Bản này chưa gửi ảnh tới dịch vụ bên ngoài. Tham khảo tài liệu không đồng nghĩa đạt chất lượng hay chứng nhận của CVS.
 
+
+## Điều hướng trên thanh menu
+
+Bấm các bước trước bước đang xem để quay lại. Bước hiện tại và mọi bước phía sau đều không thể chọn trên menu, kể cả bước đã từng đi qua trước đó. Muốn đi tới dùng nút trong từng màn hình và đáp ứng điều kiện của bước đó. Quay lại chỉ đổi màn hình, không tự xóa kết quả; thay ảnh/thông tin mới vẫn xóa các kết quả phụ thuộc như quy định.

@@ -77,9 +77,13 @@ def summary_card(state):
             +pairs(rows)+'<ul>'+reasons+'</ul><div class="result-note">Chưa phê duyệt eKYC, chưa mở tài khoản ngân hàng. Kết quả cần được người có thẩm quyền kiểm tra.</div></div>')
 
 def sidebar(state):
-    step=state['step']
-    items=''.join(f'<div class="step-item {"active" if i==step else "past" if i<step else ""}"><span>{"✓" if i<step else i+1}</span><div>{esc(label)}</div></div>' for i,label in enumerate(flow.STEPS))
-    return '<div class="brand">ChủVí<span>ĐỊNH DANH CÓ CHỦ ĐỘNG</span></div><div class="side-caption">QUY TRÌNH eKYC</div>'+items+'<div class="side-foot">Bản thực hành 2.0<br>Xử lý trên máy của bạn</div>'
+    return '<div class="brand">ChủVí<span>ĐỊNH DANH CÓ CHỦ ĐỘNG</span></div><div class="side-caption">QUY TRÌNH eKYC</div>'
+
+def menu_items(step):
+    """Only steps strictly before the current screen may be opened from the menu."""
+    return [{'value':f'{"✓  " if i<step else ""}{i+1}. {label}',
+             'interactive':i<step,'variant':'primary' if i==step else 'secondary'}
+            for i,label in enumerate(flow.STEPS)]
 
 CSS='''
 :root {--navy:#071e30;--red:#ec253e;--muted:#607186;--border:#e2e8ef;}
@@ -87,6 +91,13 @@ CSS='''
 footer {display:none!important;} #shell{gap:0!important;align-items:stretch!important;}
 #sidebar {background:var(--navy)!important;border-radius:16px 0 0 16px!important;padding:0!important;min-width:245px!important;}
 #sidebar .html-container{padding:0!important;} .brand{font-size:32px;font-weight:800;color:white;padding:32px 25px;border-bottom:3px solid var(--red);letter-spacing:-1px;}
+#sidebar{gap:0!important;}
+.gradio-container #sidebar .step-nav-button{display:block;text-align:left!important;justify-content:flex-start!important;border:0!important;border-radius:0!important;background:transparent!important;color:#adc1d0!important;padding:18px 22px!important;min-height:60px!important;font-size:13px!important;opacity:1!important;}
+.gradio-container #sidebar .step-nav-button:enabled{cursor:pointer;}
+.gradio-container #sidebar .step-nav-button:enabled:hover{background:#203f52!important;color:#fff!important;}
+.gradio-container #sidebar .step-nav-button:focus-visible{outline:2px solid #8ce1cd!important;outline-offset:-4px;}
+.gradio-container #sidebar .step-nav-button:disabled{cursor:default;}
+.gradio-container #sidebar .step-nav-button.primary{background:#173346!important;color:white!important;border-left:4px solid var(--red)!important;padding-left:18px!important;}
 .brand span{display:block;font-size:9px;letter-spacing:1.5px;font-weight:500;margin-top:8px;color:#a7c8d7;}
 .side-caption{font-size:10px;letter-spacing:1.5px;color:#82a7ba;padding:28px 24px 12px;}
 .step-item{display:flex;gap:12px;align-items:center;color:#9fb5c5;padding:17px 22px;font-size:13px;line-height:1.4;}
@@ -116,6 +127,9 @@ def build_app():
         with gr.Row(elem_id='shell'):
             with gr.Column(scale=1,min_width=245,elem_id='sidebar'):
                 nav=gr.HTML(sidebar(flow.fresh_session()))
+                nav_buttons=[gr.Button(**item,elem_classes=['step-nav-button'],elem_id=f'step-nav-{i+1}')
+                             for i,item in enumerate(menu_items(0))]
+                gr.HTML('<div class="side-foot">Bản thực hành 2.0<br>Bấm bước trước để quay lại.<br>Đi tiếp bằng nút trong từng bước.</div>')
             with gr.Column(scale=4,min_width=540,elem_id='main'):
                 gr.HTML('<div class="topbar"><b>ChủVí / Định danh trực tuyến</b><span class="pill">Bản thực hành · Chạy cục bộ</span></div>')
                 progress=gr.HTML()
@@ -210,7 +224,7 @@ def build_app():
                 panels.append(p6)
                 with gr.Accordion('Bạn cần hỗ trợ ngay?',open=False):
                     gr.Markdown('Bạn có thể dừng ở bất kỳ bước nào. Không giao OTP/mật khẩu cho người khác. Liên hệ ngân hàng bằng ứng dụng, website hoặc số điện thoại chính thức bạn tự kiểm tra. ChủVí không gọi điện hay gửi hồ sơ của bạn cho bất kỳ ai.')
-        common=[session,nav,progress,notice]+panels+[doc_result,review_result,live_result,match_result,summary,report,next4]
+        common=[session,nav,progress,notice]+panels+[doc_result,review_result,live_result,match_result,summary,report,next4]+nav_buttons
         def draw(s,message=''):
             step=s['step']
             bar=f'<div class="progress-label"><b>{step+1:02d} · {esc(flow.STEPS[step])}</b><span>Bước {step+1} / 7</span></div><div class="progress-track"><i style="width:{(step+1)/7*100:.2f}%"></i></div>'
@@ -218,7 +232,7 @@ def build_app():
             return [s,sidebar(s),bar,warning]+[gr.update(visible=i==step) for i in range(7)]+[
                 document_card(s),document_card(s),portrait_card(s),matching_card(s),summary_card(s),
                 json.dumps(flow.public_report(s),ensure_ascii=False,indent=2) if step==6 else '',
-                gr.update(interactive=flow.matching_passes(s.get('matching')))]
+                gr.update(interactive=flow.matching_passes(s.get('matching')))]+[gr.update(**item) for item in menu_items(step)]
         def action(method):
             def callback(s,*args):
                 try:
@@ -243,6 +257,8 @@ def build_app():
         next4.click(action(flow.open_risk),session,common,**event_options)
         finish.click(action(flow.finish_risk),[session,reward,handover,stranger,unsure],common,**event_options)
         for button,destination in [(back1,0),(back2,1),(back3,2),(back4,3),(back5,4),(back6,5)]:
+            button.click(action(lambda s,target=destination:flow.back_to(s,target)),session,common,**event_options)
+        for destination,button in enumerate(nav_buttons):
             button.click(action(lambda s,target=destination:flow.back_to(s,target)),session,common,**event_options)
         def changed_doc(s):
             return draw(flow.invalidate(s,1),'Ảnh hoặc cách xử lý giấy tờ đã đổi. Hãy xử lý lại; kết quả các bước sau đã được xóa.')+[None,False]

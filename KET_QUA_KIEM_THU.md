@@ -30,3 +30,7 @@ Kiểm tra trực tiếp giao diện 2.0: chặn Bắt đầu khi chưa tích đ
 Bổ sung kiểm thử chuyển đổi khoảng cách 0.1915 → điểm tương đồng quy ước 80.85%; khoảng cách 0.2499 → 75.01% được tiếp tục; 0.25 → 75.00% và 0.2501 → 74.99% bị chặn. Giá trị được làm tròn 2 chữ số trước khi so ngưỡng, nên hiển thị 75.00% không thể âm thầm được cho qua. Từ chối NaN, vô cực và khoảng cách không hợp lệ. Kiểm tra cả điều hướng sang bước 6 lẫn gửi tổng hợp trực tiếp để không bỏ qua điều kiện. Tổng hiện tại: 32 kiểm thử.
 
 Đây là thay đổi quy tắc của bản thực hành, không phải hiệu chuẩn độ chính xác hoặc ngưỡng của CVS. Các số đo mẫu trước đây là lịch sử kiểm tra mô hình, không phải xác suất danh tính đúng.
+
+## Điều hướng menu
+
+Bổ sung hai kiểm thử: mọi màn hình chỉ bật các mục menu có chỉ số nhỏ hơn bước hiện tại; quay lại giữ kết quả đã có nhưng không cho menu nhảy tới bước phía sau, kể cả đã từng xem bước đó. Tổng hiện tại: 34 kiểm thử.
