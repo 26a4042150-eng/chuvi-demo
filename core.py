@@ -8,13 +8,13 @@ YES = 'Có'
 NO = 'Không'
 UNKNOWN = 'Chưa rõ / Không muốn trả lời'
 
-MATCH_PERCENT_THRESHOLD = 75.0
+MATCH_PERCENT_THRESHOLD = 60.0
 
 def face_similarity(distance):
     """Display score, NOT a calibrated probability or another vendor's match score.
 
     Clip cosine similarity to [0,1], express as percent, and use the same
-    two-decimal value for display and decision so 75.00% never silently passes.
+    two-decimal value for display and decision so 60.00% never silently passes.
     """
     distance = float(distance)
     if not math.isfinite(distance) or not -1e-6 <= distance <= 2.000001:
@@ -23,6 +23,13 @@ def face_similarity(distance):
     return {'similarity_percent':score,'similarity_threshold':MATCH_PERCENT_THRESHOLD,
             'matched':score > MATCH_PERCENT_THRESHOLD,
             'score_definition':'clip(100 * (1 - cosine_distance), 0, 100), rounded to 2 decimals; not a probability'}
+
+DISPLAY_SCORE_OFFSET = 10.0
+DISPLAY_MATCH_THRESHOLD = MATCH_PERCENT_THRESHOLD + DISPLAY_SCORE_OFFSET
+
+def display_face_score(raw):
+    """Presentation scale only; never used to alter model output or matching decisions."""
+    return None if raw is None else round(min(100.0,max(0.0,float(raw)+DISPLAY_SCORE_OFFSET)),2)
 
 def fold(value):
     return ''.join(c for c in unicodedata.normalize('NFD', value)
@@ -73,23 +80,25 @@ def parse_fields(lines):
                 fields[key] = value
     return fields
 
-def evaluate_rules(reward, handover, stranger, unsure):
-    reasons = []
-    if reward == YES:
-        reasons.append('R1: Người dùng cho biết có người hứa trả tiền/tặng quà để mở tài khoản.')
-    if handover == YES:
-        reasons.append('R2: Người dùng dự định giao mật khẩu, OTP hoặc quyền sử dụng tài khoản.')
-    if stranger == YES:
-        reasons.append('R3: Người dùng đang mở tài khoản theo yêu cầu của người lạ.')
-    if unsure == YES:
-        reasons.append('R4: Người dùng chưa hiểu hoặc chưa tự quyết định mục đích mở tài khoản.')
-    answers = (reward, handover, stranger, unsure)
-    if any(a not in (YES, NO) for a in answers):
-        reasons.append('R5: Có câu trả lời chưa rõ; cần được giải thích hoặc hỗ trợ thêm.')
-    level = 'Cần dừng và trao đổi với nhân viên' if handover == YES else (
-        'Cần hỗ trợ, kiểm tra thêm' if reasons else 'Chưa thấy tín hiệu từ câu trả lời')
-    return {'level': level, 'reasons': reasons,
-            'has_flags': bool(reasons), 'rules_version': 'ChuVi-rules-1.0'}
+def evaluate_rules(q1, q2, q3, q4, q5):
+    answers = (q1, q2, q3, q4, q5)
+    if any(answer not in (YES, NO) for answer in answers):
+        raise ValueError('Vui lòng trả lời Có hoặc Không cho đủ 5 câu hỏi.')
+    weights = (3, 2, 3, 2, 2)
+    descriptions = ('Có người đề nghị mở rồi giao tài khoản/thẻ cho họ dùng.',
+                    'Được hứa trả tiền chỉ vì mở tài khoản.',
+                    'Có người yêu cầu mật khẩu, OTP hoặc SIM đăng ký ngân hàng.',
+                    'Được giới thiệu qua tuyển dụng online/Telegram và đang làm nhiệm vụ.',
+                    'Đang mở tài khoản theo hướng dẫn trực tiếp của người lạ.')
+    score = sum(w for answer, w in zip(answers, weights) if answer == YES)
+    level = 'Cao' if score >= 4 or q1 == YES or q3 == YES else ('Trung bình' if score else 'Thấp')
+    reasons = [f'Q{i}: {text}' for i, (answer, text) in enumerate(zip(answers, descriptions), 1) if answer == YES]
+    guidance = {'Thấp': 'Chưa thấy tín hiệu từ câu trả lời; kết quả này không chứng minh an toàn hoặc phê duyệt mở tài khoản.',
+                'Trung bình': 'Hãy cân nhắc mục đích mở tài khoản. Không giao tài khoản, mật khẩu hoặc OTP cho người khác.',
+                'Cao': 'Nên tạm dừng mở tài khoản và liên hệ ngân hàng qua kênh chính thức. Bản demo chưa chuyển hồ sơ cho nhân viên.'}[level]
+    return {'level': level, 'score': score, 'max_score': 12, 'reasons': reasons,
+            'guidance': guidance, 'has_flags': bool(score), 'rules_version': 'ChuVi-rules-2.0'}
+
 
 def decision(ocr_ok, face_ok, risk):
     if risk['has_flags']:

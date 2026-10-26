@@ -11,3 +11,7 @@ gradio_cached_examples/
 .gradio/
 uploads/
 private_data/
+
+work/
+*.mail.json
+chuvi-mail-settings.json

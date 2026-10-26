@@ -3,7 +3,7 @@ from functools import lru_cache
 import os
 from pathlib import Path
 from time import perf_counter
-CPU_THREADS = max(1, min(4, os.cpu_count() or 1))
+CPU_THREADS = max(1, min(2, os.cpu_count() or 1))
 for variable in ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'TF_NUM_INTRAOP_THREADS'):
     os.environ.setdefault(variable, str(CPU_THREADS))
 os.environ.setdefault('TF_NUM_INTEROP_THREADS', '1')
@@ -25,31 +25,46 @@ def rgb_array(path, max_side=1800):
         return np.array(image)
 
 def _card_crop(rgb):
-    """Conservative rectangle proposal, not a trained card/forgery detector."""
-    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    edges = cv2.Canny(cv2.GaussianBlur(gray, (5, 5), 0), 45, 140)
-    edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
-    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    image_area = rgb.shape[0] * rgb.shape[1]
-    for contour in sorted(contours, key=cv2.contourArea, reverse=True)[:8]:
-        approx = cv2.approxPolyDP(contour, .02 * cv2.arcLength(contour, True), True)
-        if len(approx) != 4 or not cv2.isContourConvex(approx):
-            continue
-        if not .18 < cv2.contourArea(approx) / image_area < .97:
-            continue
-        points = approx.reshape(4, 2).astype('float32')
-        center = points.mean(axis=0)
-        points = points[np.argsort(np.arctan2(points[:, 1]-center[1], points[:, 0]-center[0]))]
-        points = np.roll(points, -np.argmin(points.sum(axis=1)), axis=0)
-        tl, tr, br, bl = points
-        width = int(max(np.linalg.norm(tr-tl), np.linalg.norm(br-bl)))
-        height = int(max(np.linalg.norm(bl-tl), np.linalg.norm(br-tr)))
-        if min(width, height) < 200 or not 1.35 < max(width, height)/min(width, height) < 1.95:
-            continue
-        destination = np.float32([[0,0],[width-1,0],[width-1,height-1],[0,height-1]])
-        matrix = cv2.getPerspectiveTransform(points, destination)
-        return cv2.warpPerspective(rgb, matrix, (width, height)), True
-    return rgb, False
+    """Find card bounds using bright foreground and edge candidates."""
+    gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
+    smooth=cv2.GaussianBlur(gray,(5,5),0)
+    _,bright=cv2.threshold(smooth,0,255,cv2.THRESH_BINARY+cv2.THRESH_OTSU)
+    kernel=cv2.getStructuringElement(cv2.MORPH_RECT,(9,9))
+    bright=cv2.morphologyEx(bright,cv2.MORPH_CLOSE,kernel)
+    bright=cv2.morphologyEx(bright,cv2.MORPH_OPEN,np.ones((5,5),np.uint8))
+    edges=cv2.Canny(smooth,45,140)
+    edges=cv2.morphologyEx(edges,cv2.MORPH_CLOSE,np.ones((5,5),np.uint8))
+    area=rgb.shape[0]*rgb.shape[1]
+    proposals=[]
+    for mask in (bright,edges):
+        contours,_=cv2.findContours(mask,cv2.RETR_LIST,cv2.CHAIN_APPROX_SIMPLE)
+        for contour in sorted(contours,key=cv2.contourArea,reverse=True)[:30]:
+            contour_area=cv2.contourArea(contour)
+            if not .12<contour_area/area<.97:
+                continue
+            rectangle=cv2.minAreaRect(contour)
+            rw,rh=rectangle[1]
+            if min(rw,rh)<180 or not 1.35<max(rw,rh)/min(rw,rh)<1.95:
+                continue
+            fill=contour_area/max(1,rw*rh)
+            if fill<.82:
+                continue
+            approx=cv2.approxPolyDP(contour,.025*cv2.arcLength(contour,True),True)
+            points=approx.reshape(4,2).astype('float32') if len(approx)==4 and cv2.isContourConvex(approx) else cv2.boxPoints(rectangle)
+            center=points.mean(axis=0)
+            points=points[np.argsort(np.arctan2(points[:,1]-center[1],points[:,0]-center[0]))]
+            points=np.roll(points,-np.argmin(points.sum(axis=1)),axis=0)
+            proposals.append((contour_area*fill,points))
+    if not proposals:
+        return rgb,False
+    _,points=max(proposals,key=lambda p:p[0])
+    tl,tr,br,bl=points
+    width=round(max(np.linalg.norm(tr-tl),np.linalg.norm(br-bl)))
+    height=round(max(np.linalg.norm(bl-tl),np.linalg.norm(br-tr)))
+    target=np.float32([[0,0],[width-1,0],[width-1,height-1],[0,height-1]])
+    matrix=cv2.getPerspectiveTransform(points.astype('float32'),target)
+    return cv2.warpPerspective(rgb,matrix,(width,height)),True
+
 
 def prepare_document(path, rotation=0, autocrop=True):
     rgb = rgb_array(path)
@@ -116,9 +131,11 @@ def inspect_document(path,rotation=0,autocrop=True,thorough=False):
     loading=perf_counter()
     reader=ocr_reader()
     load_seconds=round(perf_counter()-loading,2)
-    def run(image):
+    def run(image, canvas=768):
+        # Detect on a smaller canvas, but recognize crops from the original
+        # prepared image. Do not shrink the text crops to the detector size.
         return reader.readtext(image,detail=1,paragraph=False,decoder='greedy',batch_size=4,
-                               workers=0,canvas_size=1280,mag_ratio=1.,min_size=12,
+                               workers=0,canvas_size=canvas,mag_ratio=1.,min_size=12,
                                text_threshold=.75,low_text=.4,link_threshold=.4,width_ths=.7,add_margin=.08)
     rows=group_text(run(rgb))
     fields=parse_fields([row[0] for row in rows])
@@ -126,7 +143,7 @@ def inspect_document(path,rotation=0,autocrop=True,thorough=False):
     if thorough and not all(fields.values()):
         gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
         enhanced=cv2.createCLAHE(clipLimit=2.,tileGridSize=(8,8)).apply(gray)
-        retry_rows=group_text(run(enhanced))
+        retry_rows=group_text(run(enhanced,1280))
         retry_fields=parse_fields([row[0] for row in retry_rows])
         passes=2
         # Select one pass; do not splice contradictory readings into an identity.
@@ -137,6 +154,98 @@ def inspect_document(path,rotation=0,autocrop=True,thorough=False):
         notes.append('Rất ít dòng chữ đáng tin cậy. Chụp lại sát mặt trước thẻ, đủ bốn góc, đúng chiều, tránh lóa.')
     return {'fields':fields,'rows':rows,'preview':rgb,'notes':notes,
             'seconds':round(perf_counter()-start,2),'passes':passes,'model_load_seconds':load_seconds}
+
+
+def _recognize_batch(reader, image_list):
+    """Run CPU recognition in a batch rather than one network call per box."""
+    from easyocr.recognition import get_text
+    if not image_list:
+        return []
+    ignore=''.join(set(reader.character)-set(reader.lang_char))
+    ordered=sorted(enumerate(image_list),key=lambda item:item[1][1].shape[1])
+    output=[None]*len(image_list)
+    cursor=0
+    while cursor<len(ordered):
+        smallest=ordered[cursor][1][1].shape[1]
+        end=cursor+1
+        while end<len(ordered) and end-cursor<8 and ordered[end][1][1].shape[1]<=max(128,smallest*1.7):
+            end+=1
+        batch=ordered[cursor:end]
+        width=max(image.shape[1] for _,(_,image) in batch)
+        result=get_text(reader.character,64,int(width),reader.recognizer,reader.converter,
+                        [item for _,item in batch],ignore,'greedy',5,8,.1,.5,.003,0,reader.device)
+        for (index,_),value in zip(batch,result):
+            output[index]=value
+        cursor=end
+    return output
+
+
+
+def inspect_document_auto(path, rotation=0, autocrop=True, thorough=False, side='front'):
+    """One detection pass, small orientation probes, one full recognition pass."""
+    from easyocr.utils import get_image_list
+    from id_document import inspect_card_text
+    start=perf_counter()
+    reader=ocr_reader()
+    rgb,notes=prepare_document(path,0,True)
+    angle=0
+    if rgb.shape[0]>rgb.shape[1]:
+        rgb=np.rot90(rgb,-1).copy()
+        angle=90
+    gray=cv2.cvtColor(rgb,cv2.COLOR_RGB2GRAY)
+    horizontal,free=reader.detect(gray,canvas_size=512,mag_ratio=1.,min_size=12,
+                                  text_threshold=.75,low_text=.4,link_threshold=.4,
+                                  width_ths=.7,add_margin=.08)
+    boxes,free=horizontal[0],free[0]
+    # Run the normal direction once; clear, upright text needs no orientation probes.
+    images,_=get_image_list(boxes,free,gray,model_height=64)
+    initial_result=_recognize_batch(reader,images)
+    initial_rows=group_text(initial_result)
+    initial_check=inspect_card_text(initial_rows,side)
+    confidence=sum(float(r[2]) for r in initial_result)/max(1,len(initial_result))
+    needs_probe=bool(boxes) and not initial_check['looks_like_card'] and confidence<.65
+    candidates=sorted(boxes,key=lambda b:(b[1]-b[0])*(b[3]-b[2]),reverse=True)[:2] if needs_probe else []
+    probes,_=get_image_list(candidates,[],gray,model_height=64)
+    probe_images=probes+[(box,cv2.rotate(img,cv2.ROTATE_180)) for box,img in probes]
+    probe_result=_recognize_batch(reader,probe_images)
+    count=len(probes)
+    upside=False
+    if count and len(probe_result)==count*2:
+        score0=sum(float(r[2]) for r in probe_result[:count])
+        score180=sum(float(r[2]) for r in probe_result[count:])
+        upside=score180>score0+.1
+    if upside:
+        height,width=gray.shape
+        rgb=cv2.rotate(rgb,cv2.ROTATE_180)
+        gray=cv2.rotate(gray,cv2.ROTATE_180)
+        boxes=[[width-x2,width-x1,height-y2,height-y1] for x1,x2,y1,y2 in boxes]
+        free=[[[width-x,height-y] for x,y in box] for box in free]
+        angle=(angle+180)%360
+    if upside:
+        images,_=get_image_list(boxes,free,gray,model_height=64)
+        rows=group_text(_recognize_batch(reader,images))
+    else:
+        rows=initial_rows
+    fields=parse_fields([row[0] for row in rows])
+    notes=[n for n in notes if 'chọn góc xoay' not in n]
+    notes.append('Đã tự động chuẩn hóa ảnh; hãy đối chiếu thông tin với ảnh gốc.')
+    return {'fields':fields,'rows':rows,'preview':rgb,'notes':notes,
+            'seconds':round(perf_counter()-start,2),'passes':2 if upside else 1,
+            'rotation_applied':angle,'autocrop_applied':True,
+            'orientation_attempts':2 if probes else 0}
+
+
+def warmup_ocr():
+    """Load weights and run a public synthetic form before accepting requests.
+
+    No user's images or OCR results are cached. The first request still runs
+    the complete OCR pipeline on its own input.
+    """
+    sample=Path(__file__).resolve().parent/'samples'/'front_ekyc_demo.png'
+    if sample.is_file():
+        inspect_document(sample,autocrop=False)
+    else:
+        ocr_reader()
 
 def read_document(path):
     result=inspect_document(path)

@@ -1,42 +1,26 @@
 # ChủVí — eKYC và cảnh báo nguy cơ bị dẫn dụ
 
-**Chủ đề:** ChủVí — Đề xuất giải pháp ứng dụng eKYC kết hợp cảnh báo nguy cơ bị dẫn dụ khi mở tài khoản ngân hàng trực tuyến.
+Bản minh họa Python + Gradio, không phê duyệt eKYC hoặc mở tài khoản ngân hàng.
 
-Bản thực hành Python + Gradio 2.0. OCR nằm trong bước giấy tờ của luồng eKYC, không còn là một công cụ riêng trên màn hình chính. Giao diện thanh bước bên trái, nhập ảnh và xem kết quả bên phải; tham khảo cách tổ chức dịch vụ CVS, dùng thiết kế và tên ChủVí riêng.
+## Sáu bước
+1. Đồng ý xử lý dữ liệu.
+2. Nhận hai mặt giấy tờ và OCR.
+3. Người dùng đối chiếu thông tin.
+4. Chụp webcam, phân tích chân dung và so khớp khuôn mặt.
+5. Năm câu hỏi cảnh báo: trọng số 3–2–3–2–2. Q1/Q3 Có hoặc tổng từ 4 là Cao; 2 là Trung bình; 0 là Thấp.
+6. Báo cáo dữ liệu, kết quả xử lý và phân tích cảnh báo; nộp hoặc lưu nháp.
 
-## Luồng 7 bước
+Quản lý hồ sơ gồm danh sách đã nộp và bản nháp có nút nộp. Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
 
-| Bước | Công việc | Phạm vi hiện tại |
-|---|---|---|
-| 1 | Quyền sử dụng ảnh, đồng ý xử lý | Có chặn xử lý khi chưa đồng ý |
-| 2 | Nhận hai mặt giấy tờ, kiểm tra ảnh, OCR mặt trước | Có cắt/căn/xoay, đọc 3 trường; mặt sau mới nhận ảnh, chưa xác thực |
-| 3 | Người dùng đối chiếu thông tin | Bắt buộc đủ 3 trường và xác nhận; sai phải quay lại |
-| 4 | Thu chân dung và kiểm tra người thật | Có phát hiện một khuôn mặt và passive PAD ảnh tĩnh thử nghiệm; chưa chứng minh live presence |
-| 5 | So khớp mặt giấy tờ với chân dung | Có DeepFace Facenet512, không dùng ảnh đối chiếu riêng thay giấy tờ |
-| 6 | Hỏi quyền chủ động, cảnh báo bị dẫn dụ | Quy tắc R1–R5 từ câu trả lời tự khai |
-| 7 | Tổng hợp hồ sơ | Tách kết quả từng bước, kiểm tra còn thiếu và hướng hỗ trợ; không phê duyệt eKYC/ngân hàng |
+## Chạy
+Python 3.12, chạy CHAY_DEMO.bat để cài thư viện và mở ứng dụng. Lần đầu cần mạng để tải mô hình.
 
-## Chạy trên Windows
+## Gửi email tự động
+Sau khi cài thư viện, chạy `.venv\Scripts\python.exe start_with_email.py`. Cửa sổ riêng nhận Mật khẩu ứng dụng Google; mã chỉ giữ trong bộ nhớ của phiên chạy. Mặc định gửi và nhận tại 26a4042150@hvnh.edu.vn. Không đưa mật khẩu vào code/GitHub. Có thể cấu hình phía máy chủ qua CHUVI_MAIL_SENDER và CHUVI_MAIL_APP_PASSWORD khi chạy app.py.
 
-1. Cài Python 3.12 bản 64-bit và Python Launcher.
-2. Clone/tải toàn bộ mã nguồn. Mở thư mục trong VS Code.
-3. Nhấn **Ctrl+Shift+B** hoặc chạy **CHAY_DEMO.bat**.
-4. Mở http://127.0.0.1:7860, dừng bằng Ctrl+C. Chỉ chạy một máy chủ.
+Ứng dụng gửi trực tiếp qua Gmail SMTP. Trạng thái sent nghĩa là SMTP chấp nhận, chưa bảo đảm thư đã nằm trong hộp thư đến. Nếu thiếu quyền gửi, bản nháp được giữ lại. Khi khởi động lại cần nhập mã lại.
 
-Lần đầu tải thư viện và mô hình cần mạng và vài GB dung lượng. Nạp mô hình CPU có thể mất vài phút. Hai mô hình MiniFASNet nhỏ sẽ được tải thêm cho bước 4. Chưa cam kết tốc độ hoặc độ chính xác trên căn cước thực tế.
+## Kiểm thử
+`python -m unittest discover -s . -p "test_*.py" -q`
 
-Xem [hướng dẫn](HUONG_DAN.md) và [kiểm thử](KET_QUA_KIEM_THU.md).
-
-## Cùng làm trong nhóm
-
-Mỗi thành viên tạo nhánh riêng, commit/push và mở Pull Request về main để nhóm trưởng kiểm tra. Không đưa ảnh căn cước thật, ảnh cá nhân, mật khẩu, API key, thư mục .models hoặc .venv lên GitHub. Chỉ dùng bộ mẫu được phép chia sẻ.
-
-## Giới hạn
-
-Chưa xác thực giấy tờ thật/giả, chip NFC, dữ liệu dân cư, nguồn camera đáng tin cậy hay liveness/video chống deepfake đạt chuẩn. Passive PAD có thể nhận sai. Ngay cả khi mọi tín hiệu cục bộ thuận lợi, hồ sơ vẫn chờ xác minh bổ sung. Đây là bản thực hành, không phải hệ thống mở tài khoản ngân hàng.
-
-## Cập nhật điều kiện so khớp
-
-Điểm tương đồng được quy đổi từ khoảng cách cosine thành % (không phải xác suất xác minh đúng). Chỉ điểm trên 75,00% mới báo khớp; từ 75,00% trở xuống yêu cầu chụp lại và chặn bước tiếp theo. Xem công thức và giới hạn trong HUONG_DAN.md.
-
-Menu bên trái cho phép quay lại các bước trước bước hiện tại. Không dùng menu để nhảy tới bước phía sau; đi tiếp bằng nút và điều kiện trong từng bước.
+Các kiểm thử SMTP dùng giả lập; kiểm tra gửi thật cần tài khoản được cấp quyền. Chỉ chia sẻ dữ liệu mẫu công khai trong samples; không commit hồ sơ người dùng, ảnh căn cước, mật khẩu hoặc mô hình tải về.

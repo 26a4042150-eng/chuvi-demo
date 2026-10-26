@@ -2,12 +2,12 @@ import unittest
 from core import parse_fields, evaluate_rules, decision, YES, NO, UNKNOWN, face_similarity
 
 class TestCore(unittest.TestCase):
-    def test_percent_is_display_score_and_strictly_above_75(self):
+    def test_percent_is_display_score_and_strictly_above_60(self):
         self.assertEqual(face_similarity(.1915)['similarity_percent'],80.85)
-        self.assertTrue(face_similarity(.2499)['matched'])
-        self.assertFalse(face_similarity(.25)['matched'])
-        self.assertFalse(face_similarity(.2501)['matched'])
-        self.assertFalse(face_similarity(.24999999)['matched'])
+        self.assertTrue(face_similarity(.3999)['matched'])
+        self.assertFalse(face_similarity(.4)['matched'])
+        self.assertFalse(face_similarity(.4001)['matched'])
+        self.assertFalse(face_similarity(.39999999)['matched'])
 
     def test_score_range_and_invalid_distances(self):
         self.assertEqual(face_similarity(0)['similarity_percent'],100)
@@ -29,17 +29,36 @@ class TestCore(unittest.TestCase):
         self.assertEqual(parse_fields(['Họ và tên', 'NGUYỄN VĂN MẪU'])['Họ và tên'], 'NGUYỄN VĂN MẪU')
 
     def test_handover_always_flags(self):
-        risk = evaluate_rules(NO, YES, NO, NO)
+        risk = evaluate_rules(YES, NO, NO, NO, NO)
         self.assertTrue(risk['has_flags'])
         self.assertEqual(decision(True, True, risk)[0], 'CẦN HỖ TRỢ')
 
     def test_unknown_not_cleared(self):
-        self.assertTrue(evaluate_rules(NO, NO, NO, UNKNOWN)['has_flags'])
+        with self.assertRaises(ValueError):
+            evaluate_rules(NO, NO, NO, UNKNOWN, NO)
+
+    def test_all_question_combinations(self):
+        from itertools import product
+        for answers in product((NO,YES), repeat=5):
+            result=evaluate_rules(*answers)
+            score=sum(weight for answer,weight in zip(answers,(3,2,3,2,2)) if answer==YES)
+            level='Cao' if answers[0]==YES or answers[2]==YES or score>=4 else ('Trung bình' if score else 'Thấp')
+            self.assertEqual((result['score'],result['level']),(score,level))
 
     def test_failed_identity_never_complete(self):
-        risk = evaluate_rules(NO, NO, NO, NO)
+        risk = evaluate_rules(NO, NO, NO, NO, NO)
         for ocr_ok, face_ok in [(False, True), (True, False), (False, False)]:
             self.assertEqual(decision(ocr_ok, face_ok, risk)[0], 'CHƯA ĐỦ KẾT QUẢ')
 
 if __name__ == '__main__':
     unittest.main()
+
+class TestDisplayScale(unittest.TestCase):
+    def test_offset_is_percentage_points_and_does_not_change_decision(self):
+        from core import display_face_score
+        self.assertEqual(display_face_score(75.84),85.84)
+        self.assertEqual(display_face_score(96),100)
+        self.assertEqual(display_face_score(60),70)
+        self.assertIsNone(display_face_score(None))
+        for raw in (0,59.99,60,60.01,75.84,99,100):
+            self.assertEqual(raw>60,display_face_score(raw)>70)

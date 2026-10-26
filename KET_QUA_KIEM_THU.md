@@ -33,4 +33,25 @@ Bổ sung kiểm thử chuyển đổi khoảng cách 0.1915 → điểm tương
 
 ## Điều hướng menu
 
-Bổ sung hai kiểm thử: mọi màn hình chỉ bật các mục menu có chỉ số nhỏ hơn bước hiện tại; quay lại giữ kết quả đã có nhưng không cho menu nhảy tới bước phía sau, kể cả đã từng xem bước đó. Tổng hiện tại: 34 kiểm thử.
+Cập nhật kiểm thử điều hướng theo bước cao nhất đã mở: chuyển qua lại 1–2–3 khi đã tới 3, chặn 4–7; giữ dữ liệu khi xem lại; khóa lại bước phụ thuộc khi đổi đầu vào; kiểm tra biểu tượng trạng thái. Tổng hiện tại: 37 kiểm thử đạt. Kiểm thử mô hình sử dụng dữ liệu giả lập, không đánh giá độ chính xác sinh trắc học.
+
+Kiểm thử hồi quy: quay từ bước 2 về bước 1 vẫn giữ dấu tích xanh của bước 1, bước 2 đỏ và bước 3 bị khóa.
+
+## Đo tốc độ OCR ngày 20/10/2026
+
+Đo thật trên CPU của máy hiện tại, không dùng dữ liệu cá nhân. EasyOCR giữ nguyên trọng số; tìm vùng chữ ở canvas 768 px, nhận dạng từ ảnh chuẩn hóa gốc. Mô hình đã nạp và làm nóng trước khi đo. Kết quả OCR không được cache.
+
+| Dữ liệu giả lập | Lượt | Thời gian OCR | Số trường đúng |
+|---|---:|---:|---:|
+| front_ekyc_demo.png | 1 | 9,62 giây | 3/3 |
+| front_ekyc_demo.png | 2 | 7,93 giây | 3/3 |
+| front_ekyc_demo.png | 3 | 6,91 giây | 3/3 |
+| phieu_du_lieu_mau.png | 1 | 9,26 giây | 3/3 |
+
+Nạp và làm nóng trong phép đo mất 26,76 giây, chưa tính thời gian khởi động tiến trình/import thư viện. Không cộng thời gian chuẩn bị này vào các lượt OCR đã sẵn sàng. Trước tối ưu, một lượt canvas 1280 trên mẫu đầu mất 12,97 giây. Không phải so sánh kiểm soát hoàn toàn vì tải CPU thay đổi. Mục tiêu 5–10 giây chưa được xác nhận trên căn cước thật hay ảnh khó; chế độ thử kỹ hơn có thể vượt 10 giây. Chưa đánh giá tác động độ chính xác trên tập dữ liệu độc lập.
+
+Kiểm tra qua giao diện Gradio sau khi khởi động sẵn mô hình: phiếu front_ekyc_demo.png đọc đúng 3/3 trường, thời gian OCR hiển thị 9,93 giây. 37 kiểm thử tự động đạt.
+
+
+## OCR hai mặt và ảnh xem trước — 25/10/2026
+Đọc theo lô các vùng chữ có độ dài gần nhau; một lượt phát hiện chữ mỗi mặt, chỉ dò chiều khi cần. Bộ phiếu giả lập hai mặt sau khi nạp mô hình: 7,37 giây và 9,30 giây cho hai mặt, đọc đủ 3/3 trường mặt trước. Bộ mẫu này không phải căn cước và vẫn bị bộ kiểm tra loại giấy tờ từ chối. Chưa đo trên căn cước thật; không cam kết mọi ảnh dưới 10 giây. 47 kiểm thử đạt. Khung Ảnh sau khi xử lý hiển thị hai mặt cạnh nhau.

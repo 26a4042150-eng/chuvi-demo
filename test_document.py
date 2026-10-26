@@ -5,7 +5,7 @@ from unittest.mock import patch
 from PIL import Image, ImageDraw
 import numpy as np
 from core import parse_fields
-from engines import group_text, prepare_document, inspect_document
+from engines import group_text, prepare_document, inspect_document, inspect_document_auto
 
 class TestDocument(unittest.TestCase):
     def test_bilingual_card_labels(self):
@@ -42,6 +42,40 @@ class TestDocument(unittest.TestCase):
             self.assertLess(cropped.shape[0],800)
             self.assertIn('Đã cắt',notes[0])
 
+    def test_round_corner_card_on_textured_dark_background(self):
+        rng=np.random.default_rng(4)
+        background=rng.integers(20,80,(1000,1400,3),dtype=np.uint8)
+        image=Image.fromarray(background)
+        ImageDraw.Draw(image).rounded_rectangle((180,180,1220,820),radius=45,fill=(185,220,225))
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'round_card.png'
+            image.save(path)
+            cropped,notes=prepare_document(path)
+        self.assertTrue(notes[0].startswith('Đã cắt'))
+        self.assertLessEqual(cropped.shape[0],650)
+        self.assertLessEqual(cropped.shape[1],1050)
+        self.assertGreater(cropped.shape[0],600)
+        self.assertGreater(cropped.shape[1],1000)
+
+    def test_auto_rotation_keeps_selected_preview_and_angle(self):
+        rgb=np.arange(120*80*3,dtype=np.uint8).reshape(120,80,3)
+        boxes=[[5,65,5,20],[5,65,25,40]]
+        probe=[([], 'noise',.1),([], 'noise',.1),([], 'right',.95),([], 'right',.95)]
+        with patch('engines.prepare_document',return_value=(rgb,[])), patch('engines.ocr_reader') as reader, patch('engines._recognize_batch',side_effect=[[],probe,[]]):
+            reader.return_value.detect.return_value=([boxes],[[]])
+            result=inspect_document_auto('unused.png')
+        self.assertEqual(result['rotation_applied'],270)
+        np.testing.assert_array_equal(result['preview'],np.rot90(rgb,1))
+        self.assertEqual(result['passes'],2)
+
+    def test_blank_image_has_one_detection_no_orientation_retry(self):
+        with patch('engines.prepare_document',return_value=(np.zeros((80,120,3),dtype=np.uint8),[])), patch('engines.ocr_reader') as reader:
+            reader.return_value.detect.return_value=([[]],[[]])
+            result=inspect_document_auto('unused.png',side='back')
+        self.assertFalse(any(result['fields'].values()))
+        self.assertEqual(reader.return_value.detect.call_count,1)
+        self.assertEqual(result['orientation_attempts'],0)
+
     def test_empty_ocr_does_not_invent_fields(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'sample.png'
@@ -52,6 +86,9 @@ class TestDocument(unittest.TestCase):
                 self.assertEqual(reader.return_value.readtext.call_count,2)
                 self.assertFalse(any(result['fields'].values()))
                 self.assertEqual(result['passes'],2)
+                calls=reader.return_value.readtext.call_args_list
+                self.assertEqual([c.kwargs['canvas_size'] for c in calls],[768,1280])
+                self.assertGreater(max(calls[0].args[0].shape[:2]),768)
 
 if __name__=='__main__':
     unittest.main()

@@ -37,15 +37,15 @@ Chỉ tới được bước này khi có đủ ba trường OCR. Người dùng
 
 Chụp bằng camera hoặc tải ảnh được phép dùng, một khuôn mặt chính diện, đủ sáng. DeepFace + OpenCV kiểm tra một mặt, MiniFASNet tạo tín hiệu chống giả mạo ảnh tĩnh. Điểm mô hình không phải xác suất người thật và chưa hiệu chuẩn cho nhóm khách hàng cụ thể.
 
-Ảnh mẫu là ảnh có sẵn, được kỳ vọng phải kiểm tra bổ sung. Một ảnh tĩnh hoặc một ảnh từ webcam không đủ chứng minh người dùng đang có mặt. Bản này chưa có video thử thách quay đầu ngẫu nhiên, nguồn camera tin cậy hoặc PAD đạt chứng nhận. Lỗi tải/chạy mô hình được ghi nhận chưa có kết quả, không tự cho đạt. Có thể đi sang bước so khớp để xem trạng thái, nhưng nếu không so khớp được hoặc điểm chưa trên 75% thì phải thử lại, không được sang bước 6.
+Ảnh mẫu là ảnh có sẵn, được kỳ vọng phải kiểm tra bổ sung. Một ảnh tĩnh hoặc một ảnh từ webcam không đủ chứng minh người dùng đang có mặt. Bản này chưa có video thử thách quay đầu ngẫu nhiên, nguồn camera tin cậy hoặc PAD đạt chứng nhận. Lỗi tải/chạy mô hình được ghi nhận chưa có kết quả, không tự cho đạt. Có thể đi sang bước so khớp để xem trạng thái, nhưng nếu không so khớp được hoặc điểm chưa trên 60% thì phải thử lại, không được sang bước 6.
 
 ### 5. So khớp khuôn mặt
 
-Đối chiếu khuôn mặt trên chính ảnh mặt trước với ảnh chân dung đã kiểm tra ở bước 4. Facenet512 vẫn tính khoảng cách cosine. ChủVí hiện quy đổi thành điểm tương đồng %: clip(100 × (1 − khoảng cách), 0, 100), làm tròn 2 chữ số. Đây là quy ước hiển thị và ra quyết định của bản mẫu, không phải xác suất xác minh đúng hay điểm của CVS. Chỉ điểm trên 75,00% mới báo khớp và mở bước tiếp theo; đúng 75,00% hoặc thấp hơn bắt chụp lại/so khớp lại. Ngưỡng mới thay thế ngưỡng khoảng cách 0.3 trước đây. Nếu thiếu/nhiều mặt hoặc công cụ lỗi thì yêu cầu thử lại.
+Đối chiếu khuôn mặt trên chính ảnh mặt trước với ảnh chân dung đã kiểm tra ở bước 4. Facenet512 vẫn tính khoảng cách cosine. ChủVí hiện quy đổi thành điểm tương đồng %: clip(100 × (1 − khoảng cách), 0, 100), làm tròn 2 chữ số. Đây là quy ước hiển thị và ra quyết định của bản mẫu, không phải xác suất xác minh đúng hay điểm của CVS. Chỉ điểm trên 60,00% mới báo khớp và mở bước tiếp theo; đúng 60,00% hoặc thấp hơn bắt chụp lại/so khớp lại. Ngưỡng mới thay thế ngưỡng khoảng cách 0.3 trước đây. Nếu thiếu/nhiều mặt hoặc công cụ lỗi thì yêu cầu thử lại.
 
 ### 6. Cảnh báo ChủVí
 
-Bốn câu hỏi về được trả tiền, giao quyền tài khoản/OTP, làm theo người lạ, chưa hiểu/chưa tự quyết định mục đích. R1–R4 cảnh báo theo câu trả lời; R5 xử lý câu trả lời thiếu/chưa rõ. Không dùng khuôn mặt để đo cảm xúc, nói dối hay ép buộc. Không kết luận người dùng gian lận.
+Năm câu hỏi Q1–Q5 theo mục 4.2.1: giao tài khoản/thẻ, nhận tiền công, cung cấp mật khẩu/OTP/SIM, làm nhiệm vụ qua tuyển dụng online/Telegram và được người lạ hướng dẫn trực tiếp. Điểm Có tương ứng 3–2–3–2–2; Không là 0. Thấp: 0; Trung bình: 1–3 khi Q1/Q3 đều Không; Cao: từ 4 hoặc Q1/Q3 Có. Bắt buộc trả lời đủ Có/Không. Trang tổng hợp hiển thị điểm, mức, lý do và khuyến nghị; chưa có popup xác nhận hoặc chuyển nhân viên. Không dùng khuôn mặt để đo cảm xúc, nói dối hay ép buộc. Không kết luận người dùng gian lận.
 
 ### 7. Tổng hợp hồ sơ
 
@@ -76,4 +76,18 @@ Nếu tích hợp CVS thật cần tài khoản/quyền API và đồng ý riên
 
 ## Điều hướng trên thanh menu
 
-Bấm các bước trước bước đang xem để quay lại. Bước hiện tại và mọi bước phía sau đều không thể chọn trên menu, kể cả bước đã từng đi qua trước đó. Muốn đi tới dùng nút trong từng màn hình và đáp ứng điều kiện của bước đó. Quay lại chỉ đổi màn hình, không tự xóa kết quả; thay ảnh/thông tin mới vẫn xóa các kết quả phụ thuộc như quy định.
+Có thể chọn bước đang xem và mọi bước đã mở để xem lại thông tin. Ví dụ đã tới bước 3 thì chọn được 1, 2, 3; không mở được 4–7. Quay lại giữ nguyên dữ liệu. Vòng tròn xanh có dấu tích biểu thị bước hoàn thành, đỏ biểu thị bước đang thực hiện chưa hoàn thành, xám là bước chưa mở. Đổi ảnh/thông tin sẽ xóa kết quả phụ thuộc và khóa lại các bước cần xử lý lại.
+
+Bước đã hoàn thành luôn giữ vòng tròn xanh khi xem lại; nền sáng đánh dấu màn hình đang xem.
+
+## Chuẩn bị OCR và tốc độ
+
+Chờ thông báo địa chỉ web sau khi mô hình nạp và chạy thử bằng phiếu giả lập. Mỗi ảnh mới vẫn được OCR thật, không dùng kết quả mẫu thay thế. Mục tiêu 5–10 giây áp dụng cho chế độ một lượt khi đã sẵn sàng, không cam kết cho mọi ảnh/máy. Ảnh quá nhỏ, mờ hoặc xoay sai cần chụp/chỉnh lại. Chế độ “Thử kỹ hơn” có thể chạy hai lượt và lâu hơn.
+
+
+## Cập nhật OCR hai mặt
+Đọc OCR mặt trước và mặt sau. Kiểm tra dấu hiệu văn bản của căn cước ở đúng mặt; ảnh không đủ dấu hiệu hoặc có số định danh mâu thuẫn bị giữ tại bước giấy tờ. Mặt sau hiển thị văn bản OCR và ngày cấp/hết hạn nếu đọc được. Kiểm tra theo quy tắc chưa xác thực giấy tờ thật/giả, chưa bảo đảm hai ảnh cùng thẻ. Ảnh mờ hoặc xoay sai có thể bị từ chối. Phiếu mẫu cũ không phải căn cước sẽ bị từ chối. Các mô tả cũ chỉ nhận ảnh mặt sau là lịch sử trước cập nhật này.
+
+
+## Luồng hiện tại sau khi gộp chân dung và so khớp
+Giao diện gồm 6 bước: Đồng ý → Giấy tờ → Đối chiếu → Chân dung & so khớp → Cảnh báo ChủVí → Kết quả. Ở bước 4, chụp hoặc tải chân dung rồi bấm So khớp khuôn mặt một lần để chạy kiểm tra chân dung và so khớp. Chỉ điểm trên 60% mới được sang câu hỏi. Các mô tả 7 bước trước đó là lịch sử phiên bản cũ.
