@@ -1,5 +1,11 @@
 # Kiểm thử ChủVí
 
+## Tách danh sách và trang tạo hồ sơ — 22/11/2026
+
+- Ba nhóm kiểm tra trình duyệt Edge đều đạt: điều hướng danh sách/trang hồ sơ, OCR và xác nhận, đăng nhập/phân quyền. Dùng tài khoản và cơ sở dữ liệu kiểm thử riêng.
+- Đã kiểm tra: đăng nhập về danh sách của chính khách; thông báo khi chưa có hồ sơ; lỗi tạo hồ sơ; bấm tạo liên tiếp chỉ tạo một bản; trang riêng có 5 bước; tải lại giữ đúng hồ sơ; nút quay lại/tiến tới của trình duyệt; mở tiếp nháp; giữ biểu mẫu khi danh sách tự cập nhật; phản hồi tải chậm không mở lại hồ sơ đã rời; chặn đường dẫn hồ sơ người khác; luồng nhân viên tiếp nhận và yêu cầu bổ sung.
+- Đã xem ảnh chụp trang trống, trang tạo hồ sơ và giao diện điện thoại 390px. Không có lỗi JavaScript hoặc tràn chiều ngang. Trang đang chạy ở cổng 7861 đã phục vụ giao diện mới; phần máy chủ và dữ liệu hồ sơ hiện có không thay đổi trong đợt này.
+
 ## Gộp OCR và xác nhận trong bước Giấy tờ — 22/11/2026
 
 - `python -m unittest test_portal -v`: **11 kiểm thử API đạt**, gồm kiểm tra mới: xử lý bộ ảnh khác phải xóa xác nhận/kết quả phụ thuộc; máy chủ chặn chân dung, cảnh báo và nộp hồ sơ cho đến khi xác nhận lại.

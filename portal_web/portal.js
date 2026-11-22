@@ -1,5 +1,5 @@
 'use strict';
-let me=null, current=null, statuses={}, stream=null, portraitBlob=null;
+let me=null, current=null, statuses={}, stream=null, portraitBlob=null, navigationId=0, createPending=false;
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=t=>new Date(t*1000).toLocaleString('vi-VN');
@@ -14,17 +14,40 @@ async function api(path,body,method){
  return data;
 }
 function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;portraitBlob=null;}
-function showAuth(){stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();}
-async function boot(){try{me=await api('/api/me');$('auth').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=me.display_name+' · '+(me.role==='staff'?'Nhân viên':'Khách hàng');$('role-label').textContent=me.role==='staff'?'PHÂN HỆ NGÂN HÀNG':'PHÂN HỆ KHÁCH HÀNG';$('page-title').textContent=me.role==='staff'?'Tiếp nhận và xử lý':'Hồ sơ của tôi';$('list-title').textContent=me.role==='staff'?'Hàng đợi và hồ sơ được giao':'Danh sách hồ sơ';$('new-profile').hidden=me.role!=='customer';await refresh();}catch(e){showAuth();}}
-async function refresh(){if(!me)return;const data=await api('/api/profiles');statuses=data.statuses;
- $('profiles').innerHTML=data.profiles.length?data.profiles.map(p=>`<div class="row"><div><strong>CV-${esc(p.id.slice(0,8).toUpperCase())}</strong><p class="muted">${when(p.updated)} · Phiên bản ${p.version}</p><span class="badge">${esc(statuses[p.status])}</span></div><button data-open="${p.id}">${me.role==='staff'&&!p.assigned_id?'Nhận xử lý':'Xem hồ sơ'}</button></div>`).join(''):'<p class="muted">Chưa có hồ sơ. Hồ sơ mới sẽ xuất hiện tại đây.</p>';
+function showAuth(){navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
+async function boot(forceList=false){
+ try{me=await api('/api/me');}catch(e){showAuth();return;}
+ $('auth').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=me.display_name+' · '+(me.role==='staff'?'Nhân viên':'Khách hàng');$('role-label').textContent=me.role==='staff'?'PHÂN HỆ NGÂN HÀNG':'PHÂN HỆ KHÁCH HÀNG';$('page-title').textContent=me.role==='staff'?'Tiếp nhận và xử lý':'Hồ sơ của tôi';$('list-title').textContent=me.role==='staff'?'Hàng đợi và hồ sơ được giao':'Danh sách hồ sơ';$('new-profile').hidden=me.role!=='customer';$('back-to-list').textContent=me.role==='staff'?'← Danh sách hồ sơ':'← Hồ sơ của tôi';
+ if(forceList||!location.hash)history.replaceState(null,'','#/ho-so');
+ await safe(async()=>{await refresh();await loadRoute();});
+}
+async function refresh(){if(!me)return;const actor=me.id,data=await api('/api/profiles');if(me?.id!==actor)return;statuses=data.statuses;
+ $('profiles').innerHTML=data.profiles.length?data.profiles.map(p=>`<div class="row"><div><strong>CV-${esc(p.id.slice(0,8).toUpperCase())}</strong><p class="muted">${when(p.updated)} · Phiên bản ${p.version}</p><span class="badge">${esc(statuses[p.status])}</span></div><button data-open="${p.id}">${me.role==='staff'&&!p.assigned_id?'Nhận xử lý':me.role==='customer'&&['draft','needs_info'].includes(p.status)?'Tiếp tục hồ sơ':'Xem hồ sơ'}</button></div>`).join(''):me.role==='customer'?'<div class="empty-state"><div class="empty-icon" aria-hidden="true">＋</div><h3>Hiện tại bạn chưa có hồ sơ nào</h3><p>Hãy nhấn nút “Tạo hồ sơ” để bắt đầu hoàn thiện thông tin theo 5 bước.</p><button id="empty-create" class="primary">＋ Tạo hồ sơ</button></div>':'<p class="muted">Chưa có hồ sơ cần xử lý. Hồ sơ được gửi đến sẽ xuất hiện tại đây.</p>';
+ if($('empty-create')){$('empty-create').disabled=createPending;$('empty-create').onclick=()=>safe(createProfile);}
  $('profiles').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>safe(async()=>{const p=data.profiles.find(x=>x.id===b.dataset.open);if(me.role==='staff'&&!p.assigned_id)await api(`/api/profiles/${p.id}/action`,{action:'receive',revision:p.revision});await openProfile(p.id);}));
  await refreshNotices();
 }
-async function refreshNotices(){const notices=await api('/api/notifications');$('unread').textContent=notices.filter(n=>!n.read_at).length||'';$('notifications').innerHTML=notices.length?notices.map(n=>`<div class="notification ${n.read_at?'':'unread'}"><p>${esc(n.text)}</p><small>${when(n.created)}</small><div><button data-notice="${n.id}">Đánh dấu đã đọc</button></div></div>`).join(''):'<p class="muted">Chưa có thông báo.</p>'; $('notifications').querySelectorAll('[data-notice]').forEach(b=>b.onclick=()=>safe(async()=>{await api('/api/notifications/'+b.dataset.notice+'/read',{});await refreshNotices();}));}
-async function openProfile(id){stopCamera();current=await api('/api/profiles/'+id);render();$('detail').scrollIntoView({behavior:'smooth',block:'start'});}
+async function refreshNotices(){if(!me)return;const actor=me.id,notices=await api('/api/notifications');if(me?.id!==actor)return;$('unread').textContent=notices.filter(n=>!n.read_at).length||'';$('notifications').innerHTML=notices.length?notices.map(n=>`<div class="notification ${n.read_at?'':'unread'}"><p>${esc(n.text)}</p><small>${when(n.created)}</small><div><button data-notice="${n.id}">Đánh dấu đã đọc</button></div></div>`).join(''):'<p class="muted">Chưa có thông báo.</p>'; $('notifications').querySelectorAll('[data-notice]').forEach(b=>b.onclick=()=>safe(async()=>{await api('/api/notifications/'+b.dataset.notice+'/read',{});await refreshNotices();}));}
+function showList(){current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profile-view').hidden=true;$('list-view').hidden=false;document.title=$('page-title').textContent+' · ChủVí';$('page-title').focus({preventScroll:true});window.scrollTo(0,0);}
+async function loadRoute(){
+ if(!me)return;
+ const visit=++navigationId,match=/^#\/ho-so\/([a-f0-9]{32})$/.exec(location.hash);stopCamera();say('');
+ if(!match){if(location.hash!=='#/ho-so')history.replaceState(null,'','#/ho-so');showList();return;}
+ current=null;$('list-view').hidden=true;$('profile-view').hidden=false;$('detail').hidden=true;$('detail').replaceChildren();$('profile-loading').hidden=false;$('profile-title').textContent='Hồ sơ';window.scrollTo(0,0);
+ try{const profile=await api('/api/profiles/'+match[1]);if(visit!==navigationId||!me)return;current=profile;render();$('profile-title').focus({preventScroll:true});}
+ catch(e){if(visit!==navigationId||!me)return;history.replaceState(null,'','#/ho-so');showList();say(e.message);}
+ finally{if(visit===navigationId)$('profile-loading').hidden=true;}
+}
+async function navigate(hash){if(location.hash!==hash)history.pushState(null,'',hash);await loadRoute();}
+async function openProfile(id){await navigate('#/ho-so/'+id);}
+async function createProfile(){
+ if(createPending||me?.role!=='customer')return;
+ const actor=me.id;createPending=true;$('new-profile').disabled=true;if($('empty-create'))$('empty-create').disabled=true;
+ try{const profile=await api('/api/profiles',{});if(me?.id!==actor)return;await refresh();if(me?.id===actor)await openProfile(profile.id);}
+ finally{createPending=false;$('new-profile').disabled=false;if($('empty-create'))$('empty-create').disabled=false;}
+}
 async function safe(fn){say('');try{await fn();}catch(e){say(e.message);}}
-async function act(action,extra={}){current=await api(`/api/profiles/${current.id}/action`,{action,revision:current.revision,...extra});stopCamera();render();await refresh();}
+async function act(action,extra={}){const visit=navigationId,pid=current.id,actor=me.id;const result=await api(`/api/profiles/${pid}/action`,{action,revision:current.revision,...extra});if(me?.id!==actor)return;if(visit===navigationId&&current?.id===pid){current=result;stopCamera();render();}await refresh();}
 const questions=['Có ai đề nghị bạn mở rồi giao tài khoản/thẻ cho họ dùng không?','Bạn có được hứa trả tiền chỉ vì mở tài khoản không?','Có ai yêu cầu bạn cung cấp mật khẩu, OTP hoặc SIM không?','Bạn được giới thiệu qua tuyển dụng online/Telegram và đang làm nhiệm vụ?','Bạn đang mở tài khoản theo hướng dẫn trực tiếp của người lạ?'];
 function facts(fields){return '<dl>'+Object.entries(fields||{}).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v||'Chưa có')}</dd>`).join('')+'</dl>';}
 function riskBox(r){return r?`<div class="notice ${r.level==='Cao'?'risk-high':r.level==='Trung bình'?'warning':''}"><h3>Cảnh báo ${esc(r.level)} · ${r.score}/${r.max_score}</h3><ul>${(r.reasons||[]).map(x=>'<li>'+esc(x)+'</li>').join('')}</ul><p>${esc(r.guidance)}</p></div>`:'';}
@@ -33,7 +56,7 @@ function documentsPanel(d){
  const complete=d.document_status==='complete';
  return `<section id="documents-step"><h3>Giấy tờ và xác nhận thông tin</h3><p class="muted">Tải đủ hai mặt giấy tờ, chạy OCR rồi đối chiếu thông tin ngay tại bước này. Mỗi ảnh tối đa 8 MB; lần đầu nạp mô hình có thể mất vài phút.</p><form id="documents"><label>Mặt trước<input type="file" name="front" accept="image/jpeg,image/png" required></label><label>Mặt sau<input type="file" name="back" accept="image/jpeg,image/png" required></label><button class="primary">${complete?'Xử lý lại giấy tờ':'Đọc thông tin bằng OCR'}</button></form>${d.document_status&&!complete?'<p class="notice warning">'+esc(d.document_errors?.join(' ')||'Chưa đọc đủ thông tin. Kiểm tra ảnh hoặc mô hình và thử lại.')+'</p>':''}${complete?`<section id="ocr-review" aria-labelledby="review-heading"><h3 id="review-heading">Kết quả OCR — đối chiếu và xác nhận</h3><p class="muted">Đây là thông tin từ bộ ảnh đã xử lý gần nhất. Nếu chưa đúng, chọn lại đủ hai mặt và bấm “Xử lý lại giấy tờ”.</p>${facts(d.fields)}<p class="muted">Số định danh được che bớt khi hiển thị. OCR không xác thực giấy tờ thật.</p><p id="doc-change-notice" class="notice warning" role="status" hidden></p><label><input type="checkbox" id="agree">Tôi đã đối chiếu và xác nhận thông tin trên khớp với giấy tờ.</label><button id="review" class="primary" disabled>Xác nhận và tiếp tục chụp chân dung</button></section>`:''}</section>`;
 }
-function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['draft','needs_info'].includes(p.status);let html=`<h2>Hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</h2><span class="badge">${esc(statuses[p.status])}</span><p class="muted">Dữ liệu được lưu trên máy chủ sau mỗi bước hoàn tất. Kết quả không phải phê duyệt mở tài khoản ngân hàng.</p>`;
+function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['draft','needs_info'].includes(p.status);$('profile-title').textContent=me.role==='staff'?'Xem xét hồ sơ':p.status==='needs_info'?'Bổ sung hồ sơ':editable?'Tạo hồ sơ':'Chi tiết hồ sơ';document.title=$('profile-title').textContent+' · ChủVí';let html=`<h2>Hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</h2><span class="badge">${esc(statuses[p.status])}</span><p class="muted">Dữ liệu được lưu trên máy chủ sau mỗi bước hoàn tất. Kết quả không phải phê duyệt mở tài khoản ngân hàng.</p>`;
  if(p.snapshot){html+=`<details ${editable?'':'open'}><summary>Bản đã nộp · phiên bản ${p.version}</summary>${facts({'Họ tên':p.snapshot.identity.name,'Ngày sinh':p.snapshot.identity.date_of_birth,'Số định danh':p.snapshot.identity.masked_id})}${analysisBox(p.snapshot.analysis)}${riskBox(p.snapshot.analysis.rules)}</details>`;}
  if(p.status==='needs_info'){const request=[...p.events].reverse().find(e=>e.kind==='needs_info');html+='<div class="notice warning"><h3>Nhân viên yêu cầu bổ sung</h3><p>'+esc(request?.note)+'</p><p>Quay lại bước tương ứng để cập nhật, sau đó đọc cảnh báo và gửi lại hồ sơ.</p></div>';}
  // Keep stored workflow IDs compatible; upload and review now share visible step 2.
@@ -68,12 +91,15 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  bind('camera-capture',async()=>{const v=$('camera');if(!v.videoWidth)throw Error('Hãy mở camera trước.');const c=$('capture');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);portraitBlob=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));$('capture-status').textContent='Đã chụp. Bấm So khớp khuôn mặt để tiếp tục.';});
  bind('portrait',async()=>{if(!portraitBlob)throw Error('Hãy chụp ảnh trước.');const fd=new FormData();fd.append('selfie',portraitBlob,'portrait.jpg');await upload('portrait',fd);});
 }
-async function upload(kind,fd){fd.append('revision',current.revision);const buttons=Array.from($('detail').querySelectorAll('button'),b=>[b,b.disabled]);buttons.forEach(([b])=>b.disabled=true);say('Đang xử lý ảnh. Vui lòng đợi và giữ trang này mở.');try{current=await api(`/api/profiles/${current.id}/images/${kind}`,fd);stopCamera();render();await refresh();if(kind==='documents'&&$('ocr-review')){$('ocr-review').scrollIntoView({behavior:'smooth',block:'center'});say('Đã đọc thông tin. Hãy đối chiếu và xác nhận ngay bên dưới để tiếp tục.');}else{say(kind==='documents'?'Chưa đọc đủ thông tin giấy tờ. Kiểm tra ảnh và thử lại.':'Đã xử lý và lưu kết quả.');}}finally{buttons.forEach(([b,disabled])=>b.disabled=disabled);}}
-$('login').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/login',data);e.target.reset();await boot();});};
+async function upload(kind,fd){const visit=navigationId,pid=current.id,actor=me.id;fd.append('revision',current.revision);const buttons=Array.from($('detail').querySelectorAll('button'),b=>[b,b.disabled]);buttons.forEach(([b])=>b.disabled=true);say('Đang xử lý ảnh. Vui lòng đợi. Kết quả sẽ được lưu vào hồ sơ.');try{const result=await api(`/api/profiles/${pid}/images/${kind}`,fd);if(me?.id!==actor)return;if(visit!==navigationId||current?.id!==pid){await refresh();return;}current=result;stopCamera();render();await refresh();if(visit!==navigationId)return;if(kind==='documents'&&$('ocr-review')){$('ocr-review').scrollIntoView({behavior:'smooth',block:'center'});say('Đã đọc thông tin. Hãy đối chiếu và xác nhận ngay bên dưới để tiếp tục.');}else{say(kind==='documents'?'Chưa đọc đủ thông tin giấy tờ. Kiểm tra ảnh và thử lại.':'Đã xử lý và lưu kết quả.');}}finally{buttons.forEach(([b,disabled])=>b.disabled=disabled);}}
+$('login').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/login',data);e.target.reset();await boot(true);});};
 $('register').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/register',data);e.target.reset();say('Đã tạo tài khoản. Bạn có thể đăng nhập.');});};
-$('logout').onclick=()=>safe(async()=>{await api('/api/logout',{});me=null;showAuth();});
-$('new-profile').onclick=()=>safe(async()=>{const p=await api('/api/profiles',{});await refresh();await openProfile(p.id);});
-$('refresh').onclick=()=>safe(async()=>{await refresh();if(current)await openProfile(current.id);});
+$('logout').onclick=()=>safe(async()=>{await api('/api/logout',{});me=null;history.replaceState(null,'','#/ho-so');showAuth();});
+$('new-profile').onclick=()=>safe(createProfile);
+$('back-to-list').onclick=()=>safe(async()=>{await navigate('#/ho-so');await refresh();});
+$('refresh').onclick=()=>safe(refresh);
+$('refresh-profile').onclick=()=>safe(async()=>{await refresh();await loadRoute();});
+window.addEventListener('hashchange',()=>{if(me)safe(loadRoute);});
 setInterval(()=>{if(me)refresh().catch(e=>say(e.message));},10000);
 window.addEventListener('beforeunload',stopCamera);
 boot();

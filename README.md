@@ -30,6 +30,8 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 3. Để thử phân hệ ngân hàng: chạy `TAO_NHAN_VIEN.bat`, tự nhập mật khẩu hai lần. Tên đăng nhập được tạo là **nhanvien**. Không có mật khẩu mặc định.
 4. Dùng cửa sổ ẩn danh/trình duyệt khác đăng nhập nhân viên để thử hai vai trò đồng thời. Hai tab cùng trình duyệt dùng chung phiên đăng nhập.
 
+Sau khi đăng nhập, khách vào **Hồ sơ của tôi**, chỉ thấy danh sách hồ sơ của mình. Nếu chưa có hồ sơ, trang hướng dẫn bấm **Tạo hồ sơ**. Nút này tạo một bản nháp và chuyển sang trang riêng gồm 5 bước; danh sách và thông báo không nằm phía trên biểu mẫu nữa. Bấm **Hồ sơ của tôi** để trở lại danh sách hoặc **Tiếp tục hồ sơ** để làm tiếp. Tải lại trang hồ sơ vẫn mở đúng bản đang làm; các bước đã xác nhận được giữ như trước.
+
 Nếu ChủVí đã chạy, bấm Ctrl+Shift+B lần nữa sẽ mở lại trang đó, không tạo thêm máy chủ. Nếu cổng bị ứng dụng khác chiếm, chương trình báo để chọn cổng khác và không dừng ứng dụng đó.
 
 Môi trường Python 3.12 có sẵn trên máy này được tệp BAT tận dụng. Máy mới cần cài thư viện theo `requirements.txt` và `requirements-lock.txt`. Nếu chạy thủ công: `python portal.py --open-browser`; tạo nhân viên với tên khác bằng `python portal.py --create-staff ten_nhan_vien`.
