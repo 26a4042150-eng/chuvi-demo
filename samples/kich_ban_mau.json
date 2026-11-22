@@ -1,0 +1,16 @@
+{
+  "description": "Dữ liệu hoàn toàn giả lập để kiểm thử bộ câu hỏi hiện có và parser OCR; không phải hồ sơ ngân hàng thật.",
+  "rules_version": "ChuVi-rules-2.0",
+  "risk_cases": [
+    {"id": "R01", "name": "Mở theo nhu cầu cá nhân", "answers": ["Không", "Không", "Không", "Không", "Không"], "expected_score": 0, "expected_level": "Thấp"},
+    {"id": "R02", "name": "Được hứa trả tiền", "answers": ["Không", "Có", "Không", "Không", "Không"], "expected_score": 2, "expected_level": "Trung bình"},
+    {"id": "R03", "name": "Được yêu cầu giao tài khoản", "answers": ["Có", "Không", "Không", "Không", "Không"], "expected_score": 3, "expected_level": "Cao"},
+    {"id": "R04", "name": "Được yêu cầu giao OTP", "answers": ["Không", "Không", "Có", "Không", "Không"], "expected_score": 3, "expected_level": "Cao"},
+    {"id": "R05", "name": "Làm nhiệm vụ online được hứa trả tiền", "answers": ["Không", "Có", "Không", "Có", "Không"], "expected_score": 4, "expected_level": "Cao"},
+    {"id": "R06", "name": "Chưa trả lời đủ", "answers": ["Không", "Không", "", "Không", "Không"], "expected_error": "ValueError"}
+  ],
+  "ocr_cases": [
+    {"id": "OCR01", "name": "Văn bản OCR đủ ba trường", "lines": ["Họ và tên: NGƯỜI THỬ NGHIỆM", "Ngày sinh: 01/01/2000", "Số định danh: 000000000000"], "expected_fields": {"Họ và tên": "NGƯỜI THỬ NGHIỆM", "Ngày sinh": "01/01/2000", "Số định danh": "000000000000"}},
+    {"id": "OCR02", "name": "Ngày và số không hợp lệ", "lines": ["Họ và tên: NGƯỜI THỬ NGHIỆM", "Ngày sinh: 31/02/2000", "Số định danh: 1234"], "expected_fields": {"Họ và tên": "NGƯỜI THỬ NGHIỆM", "Ngày sinh": "", "Số định danh": ""}}
+  ]
+}

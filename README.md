@@ -83,6 +83,8 @@ Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới*
 Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard, thanh toán hoặc kiểm tra chỉnh sửa ảnh trong phần công việc này.
 
 ## Kiểm thử
+Kịch bản, dữ liệu đầu vào/kết quả mong đợi và hướng dẫn bàn giao giao diện: [KICH_BAN_KIEM_THU.md](KICH_BAN_KIEM_THU.md). Dữ liệu giả lập dùng chung: [samples/kich_ban_mau.json](samples/kich_ban_mau.json).
+
 `python -m unittest discover -s . -p "test_*.py" -q`
 
 `test_portal.py` chạy HTTP và SQLite thật trên thư mục tạm; OCR, chân dung, so khớp và SMTP được thay bằng đối tượng kiểm thử. Nó kiểm tra đăng nhập, quyền, phiên bản, tiếp nhận đồng thời, yêu cầu bổ sung, thông báo và lưu sau khởi động lại; không chứng minh độ chính xác sinh trắc học. Các kiểm thử cũ tiếp tục được giữ. Không commit dữ liệu trong private_data, mật khẩu hoặc mô hình tải về.

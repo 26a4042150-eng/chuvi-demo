@@ -1,5 +1,12 @@
 # Kiểm thử ChủVí
 
+## Rà soát hai task của Tín — 23/11/2026
+
+- Chạy lại `python -m unittest discover -s . -p "test_*.py" -q`: **92 kiểm thử đạt**, 142,026 giây, mã thoát 0. Có cảnh báo `ResourceWarning: unclosed event loop` từ bộ kiểm thử giao diện cũ; không có kiểm thử thất bại.
+- Đối chiếu 6 mẫu câu trả lời và 2 mẫu văn bản OCR trong `samples/kich_ban_mau.json` bằng `evaluate_rules` và `parse_fields`: **8/8 đúng kết quả mong đợi**, gồm trường hợp phải từ chối dữ liệu thiếu.
+- Đã bổ sung `KICH_BAN_KIEM_THU.md`: 20 kịch bản, hướng dẫn dữ liệu thử riêng và hợp đồng API để bàn giao cho người làm giao diện. Không thay code chạy ứng dụng hoặc dữ liệu người dùng trong lần rà soát này.
+- Phạm vi hoàn thành: chức năng nền của dòng 10 và việc chuẩn bị kịch bản/dữ liệu của dòng 11. Giao diện ngân hàng cuối cùng và bộ câu hỏi theo hoàn cảnh chưa được tích hợp trong đợt này; phải chạy lại kịch bản liên quan khi nhận bản đó. Không dùng kết quả giả lập để đánh giá độ chính xác OCR/sinh trắc học.
+
 ## Tách danh sách và trang tạo hồ sơ — 22/11/2026
 
 - Ba nhóm kiểm tra trình duyệt Edge đều đạt: điều hướng danh sách/trang hồ sơ, OCR và xác nhận, đăng nhập/phân quyền. Dùng tài khoản và cơ sở dữ liệu kiểm thử riêng.
