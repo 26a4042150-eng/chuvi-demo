@@ -103,6 +103,34 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(self.cmd(self.a,pid,'back',step=5).status_code,400)
         self.assertEqual(self.cmd(self.a,pid,'review',agreed=True).status_code,400)
 
+    def test_new_ocr_requires_confirmation_before_portrait(self):
+        pid=self.complete()
+        row=self.a.get('/api/profiles/'+pid).json()
+        with patch('workflow.inspect_document',side_effect=[OCR,BACK]):
+            response=self.a.post(f'/api/profiles/{pid}/images/documents',
+                data={'revision':row['revision']},files={
+                    'front':('front.png',self.image('yellow'),'image/png'),
+                    'back':('back.png',self.image('blue'),'image/png')})
+        self.assertEqual(response.status_code,200,response.text)
+        draft=response.json()['draft']
+        self.assertEqual(draft['document_status'],'complete')
+        self.assertFalse(draft['analysis']['checks']['information_reviewed'])
+        self.assertIsNone(draft['matching'])
+        self.assertIsNone(draft['risk'])
+        self.assertEqual(self.cmd(self.a,pid,'review',agreed=False).status_code,400)
+        with patch('workflow.inspect_portrait') as portrait:
+            blocked=self.a.post(f'/api/profiles/{pid}/images/portrait',
+                data={'revision':response.json()['revision']},
+                files={'selfie':('selfie.png',self.image('black'),'image/png')})
+            self.assertEqual(blocked.status_code,400)
+            portrait.assert_not_called()
+        self.assertEqual(self.cmd(self.a,pid,'risk',answers=['Không']*5).status_code,400)
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,400)
+        confirmed=self.cmd(self.a,pid,'review',agreed=True)
+        self.assertEqual(confirmed.status_code,200)
+        self.assertEqual(confirmed.json()['draft']['step'],3)
+        self.assertTrue(confirmed.json()['draft']['analysis']['checks']['information_reviewed'])
+
     def test_full_review_loop_versions_notifications_no_email(self):
         with patch('profile_mail._send') as smtp:
             pid=self.complete()

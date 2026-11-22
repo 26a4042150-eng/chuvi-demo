@@ -6,20 +6,21 @@ Bản minh họa Python có hai phân hệ khách hàng/nhân viên; không phê
 
 - Đăng ký khách hàng, đăng nhập và phân quyền ở máy chủ.
 - Lưu tài khoản, hồ sơ đang làm và kết quả vào SQLite; đăng nhập lại để tiếp tục.
-- Giữ sáu bước và các hàm OCR, kiểm tra chân dung, so khớp, chấm cảnh báo hiện có.
+- Giữ các hàm OCR, kiểm tra chân dung, so khớp, chấm cảnh báo hiện có; gộp đối chiếu vào bước Giấy tờ để còn năm bước trên giao diện.
 - Khách xác nhận đã đọc cảnh báo rồi gửi yêu cầu xem xét trong hệ thống.
 - Nhân viên nhận hồ sơ, yêu cầu bổ sung hoặc gửi kết quả; khách theo dõi trạng thái và thông báo.
 - Lưu phiên bản từng lần nộp cùng thời điểm xác nhận, lịch sử xử lý và phản hồi.
 
 Màn hình chính mới dùng FastAPI và HTML/JavaScript để mọi truy cập hồ sơ đều đi qua kiểm tra quyền. `workflow.py`, `engines.py`, các bộ kiểm thử và giao diện Gradio cũ trong `build_app()` vẫn được giữ để đối chiếu.
 
-## Sáu bước
+## Năm bước
 1. Đồng ý xử lý dữ liệu.
-2. Nhận hai mặt giấy tờ và OCR.
-3. Người dùng đối chiếu thông tin.
-4. Chụp webcam, phân tích chân dung và so khớp khuôn mặt.
-5. Năm câu hỏi cảnh báo: trọng số 3–2–3–2–2. Q1/Q3 Có hoặc tổng từ 4 là Cao; 2 là Trung bình; 0 là Thấp.
-6. Báo cáo dữ liệu, kết quả xử lý và phân tích cảnh báo; nộp hoặc lưu nháp.
+2. Nhận hai mặt giấy tờ, chạy OCR, hiển thị thông tin ngay bên dưới để khách đối chiếu và tích xác nhận. Nếu đổi ảnh, phải xử lý lại trước khi xác nhận.
+3. Chụp webcam, phân tích chân dung và so khớp khuôn mặt.
+4. Năm câu hỏi cảnh báo: trọng số 3–2–3–2–2. Q1/Q3 Có hoặc tổng từ 4 là Cao; 2 là Trung bình; 0 là Thấp.
+5. Báo cáo dữ liệu, kết quả xử lý và phân tích cảnh báo; nộp hoặc lưu nháp.
+
+Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại từ Chân dung sẽ mở lại Giấy tờ cùng kết quả OCR đã lưu. Hồ sơ đang làm từ bản sáu bước vẫn tiếp tục được; trạng thái nội bộ được giữ tương thích với dữ liệu cũ.
 
 Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng, phép quy đổi và năm câu hỏi cũ được giữ; chưa triển khai bộ câu hỏi theo hoàn cảnh. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
 
@@ -68,7 +69,7 @@ Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới*
 
 ## Kịch bản dùng thử
 
-1. Khách tạo hồ sơ, thực hiện đủ sáu bước, thử gửi khi chưa tích xác nhận để thấy hệ thống chặn; tích xác nhận rồi gửi.
+1. Khách tạo hồ sơ, thực hiện đủ năm bước, thử gửi khi chưa tích xác nhận cảnh báo để thấy hệ thống chặn; tích xác nhận rồi gửi.
 2. Nhân viên nhận hồ sơ, đọc cảnh báo và nhập yêu cầu bổ sung. Khách làm mới để thấy nội dung yêu cầu.
 3. Khách quay lại bước cần sửa, hoàn tất và nộp lại. Phiên bản nộp tăng; bản trước vẫn được giữ trong cơ sở dữ liệu.
 4. Nhân viên nhận bản mới, ghi kết quả và bước tiếp theo. Khách nhận thông báo và xem lịch sử.

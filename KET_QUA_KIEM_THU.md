@@ -1,5 +1,11 @@
 # Kiểm thử ChủVí
 
+## Gộp OCR và xác nhận trong bước Giấy tờ — 22/11/2026
+
+- `python -m unittest test_portal -v`: **11 kiểm thử API đạt**, gồm kiểm tra mới: xử lý bộ ảnh khác phải xóa xác nhận/kết quả phụ thuộc; máy chủ chặn chân dung, cảnh báo và nộp hồ sơ cho đến khi xác nhận lại.
+- Đã chạy kiểm tra trên Edge với OCR giả lập và cơ sở dữ liệu riêng: giao diện có 5 bước; OCR và xác nhận cùng ở bước 2; chọn ảnh mới khóa xác nhận; OCR thiếu thông tin không có nút tiếp tục; tải lại vẫn giữ kết quả đã lưu; quay lại từ Chân dung về đúng Giấy tờ, rồi về Đồng ý.
+- Đã xem ảnh giao diện ở màn hình rộng và điện thoại 390px; không tràn chiều ngang, không có lỗi JavaScript. Trang đang chạy ở cổng 7861 đã phục vụ mã giao diện mới. Mô hình OCR và dữ liệu hồ sơ thực tế không được sửa trong đợt này.
+
 ## Bản phân quyền và quản lý hồ sơ — 22/11/2026
 
 - **91 kiểm thử tự động đạt** (81 kiểm thử cũ + 10 mới), chạy bằng `python -m unittest discover -s . -p "test_*.py" -q`; thời gian 204,256 giây. Bộ Gradio cũ còn phát cảnh báo vòng lặp asyncio chưa đóng khi kết thúc; không có kiểm thử thất bại.
