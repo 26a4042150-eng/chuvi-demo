@@ -1,4 +1,7 @@
 gradio==6.30.0
+fastapi==0.145.0
+uvicorn==0.54.0
+python-multipart==0.0.32
 easyocr==1.7.2
 deepface==0.0.93
 tf-keras>=2.16,<2.21

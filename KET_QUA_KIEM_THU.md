@@ -1,4 +1,15 @@
-# Kiểm thử ChủVí eKYC 2.0 — 19/10/2026
+# Kiểm thử ChủVí
+
+## Bản phân quyền và quản lý hồ sơ — 22/11/2026
+
+- **91 kiểm thử tự động đạt** (81 kiểm thử cũ + 10 mới), chạy bằng `python -m unittest discover -s . -p "test_*.py" -q`; thời gian 204,256 giây. Bộ Gradio cũ còn phát cảnh báo vòng lặp asyncio chưa đóng khi kết thúc; không có kiểm thử thất bại.
+- Kiểm thử mới dùng HTTP/SQLite thật trong thư mục tạm: đăng ký/đăng nhập/đăng xuất, CSRF, hạn chế thử mật khẩu, chặn tự cấp quyền nhân viên, quyền sở hữu hồ sơ, ngăn bỏ bước, yêu cầu xác nhận cảnh báo, tiếp nhận đồng thời, phiên bản nộp lại, bổ sung/trả kết quả, thông báo riêng và dữ liệu còn sau khởi động lại.
+- Đã kiểm tra trực tiếp bằng trình duyệt Edge tự động: đăng ký khách, đăng nhập hai vai trò ở hai phiên riêng, mở đúng phân hệ, lưu bước khi tải lại, chặn khách dùng thao tác nhân viên, chặn nhân viên xem nháp chưa nộp, đăng xuất hết quyền và chiều rộng điện thoại 390px. Không có lỗi JavaScript. Đã xem ảnh chụp hai phân hệ.
+- Các phép kiểm thử luồng mới thay OCR/chân dung/so khớp bằng dữ liệu kiểm thử; không dùng chúng để kết luận độ chính xác sinh trắc học. Không gửi email thật, không mở tài khoản ngân hàng thật.
+
+## Kết quả lịch sử — 19/10/2026
+
+Phần dưới ghi nhận phiên kiểm thử cũ, không phải kết quả đo lại ngày 22/11. Ngưỡng/cách hiển thị cũ được nêu ở đây chỉ có giá trị lịch sử; xem `core.py` và README cho cấu hình hiện hành.
 
 ## Tự động
 

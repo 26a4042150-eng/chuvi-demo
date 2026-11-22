@@ -1,9 +1,10 @@
 @echo off
 chcp 65001 >nul
+set "PYTHONUTF8=1"
 cd /d "%~dp0"
 if exist "%~dp0..\..\work\chuvi-venv\Scripts\python.exe" (
   set "CHUVI_MODEL_DIR=%~dp0..\..\work\chuvi-models"
-  "%~dp0..\..\work\chuvi-venv\Scripts\python.exe" app.py
+  "%~dp0..\..\work\chuvi-venv\Scripts\python.exe" portal.py --open-browser
   pause
   exit /b
 )
@@ -24,5 +25,5 @@ if not exist .venv\installed.ok (
   )
   echo installed>.venv\installed.ok
 )
-.venv\Scripts\python.exe app.py
+.venv\Scripts\python.exe portal.py --open-browser
 pause

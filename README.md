@@ -1,6 +1,17 @@
 # ChủVí — eKYC và cảnh báo nguy cơ bị dẫn dụ
 
-Bản minh họa Python + Gradio, không phê duyệt eKYC hoặc mở tài khoản ngân hàng.
+Bản minh họa Python có hai phân hệ khách hàng/nhân viên; không phê duyệt eKYC hoặc mở tài khoản ngân hàng thật.
+
+## Bản mở rộng của Tín — 22/11/2026
+
+- Đăng ký khách hàng, đăng nhập và phân quyền ở máy chủ.
+- Lưu tài khoản, hồ sơ đang làm và kết quả vào SQLite; đăng nhập lại để tiếp tục.
+- Giữ sáu bước và các hàm OCR, kiểm tra chân dung, so khớp, chấm cảnh báo hiện có.
+- Khách xác nhận đã đọc cảnh báo rồi gửi yêu cầu xem xét trong hệ thống.
+- Nhân viên nhận hồ sơ, yêu cầu bổ sung hoặc gửi kết quả; khách theo dõi trạng thái và thông báo.
+- Lưu phiên bản từng lần nộp cùng thời điểm xác nhận, lịch sử xử lý và phản hồi.
+
+Màn hình chính mới dùng FastAPI và HTML/JavaScript để mọi truy cập hồ sơ đều đi qua kiểm tra quyền. `workflow.py`, `engines.py`, các bộ kiểm thử và giao diện Gradio cũ trong `build_app()` vẫn được giữ để đối chiếu.
 
 ## Sáu bước
 1. Đồng ý xử lý dữ liệu.
@@ -10,17 +21,65 @@ Bản minh họa Python + Gradio, không phê duyệt eKYC hoặc mở tài kho�
 5. Năm câu hỏi cảnh báo: trọng số 3–2–3–2–2. Q1/Q3 Có hoặc tổng từ 4 là Cao; 2 là Trung bình; 0 là Thấp.
 6. Báo cáo dữ liệu, kết quả xử lý và phân tích cảnh báo; nộp hoặc lưu nháp.
 
-Quản lý hồ sơ gồm danh sách đã nộp và bản nháp có nút nộp. Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
+Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng, phép quy đổi và năm câu hỏi cũ được giữ; chưa triển khai bộ câu hỏi theo hoàn cảnh. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
 
 ## Chạy
-Python 3.12, chạy CHAY_DEMO.bat để cài thư viện và mở ứng dụng. Lần đầu cần mạng để tải mô hình.
+1. Chạy `CHAY_DEMO.bat` hoặc Ctrl+Shift+B trong VS Code. Trang mới mở tại **http://127.0.0.1:7861** (có thể đổi bằng `CHUVI_PORT`).
+2. Chọn **Đăng ký khách hàng**, tự đặt tên đăng nhập và mật khẩu ít nhất 10 ký tự.
+3. Để thử phân hệ ngân hàng: chạy `TAO_NHAN_VIEN.bat`, tự nhập mật khẩu hai lần. Tên đăng nhập được tạo là **nhanvien**. Không có mật khẩu mặc định.
+4. Dùng cửa sổ ẩn danh/trình duyệt khác đăng nhập nhân viên để thử hai vai trò đồng thời. Hai tab cùng trình duyệt dùng chung phiên đăng nhập.
 
-## Gửi email tự động
-Sau khi cài thư viện, chạy `.venv\Scripts\python.exe start_with_email.py`. Cửa sổ riêng nhận Mật khẩu ứng dụng Google; mã chỉ giữ trong bộ nhớ của phiên chạy. Mặc định gửi và nhận tại 26a4042150@hvnh.edu.vn. Không đưa mật khẩu vào code/GitHub. Có thể cấu hình phía máy chủ qua CHUVI_MAIL_SENDER và CHUVI_MAIL_APP_PASSWORD khi chạy app.py.
+Nếu ChủVí đã chạy, bấm Ctrl+Shift+B lần nữa sẽ mở lại trang đó, không tạo thêm máy chủ. Nếu cổng bị ứng dụng khác chiếm, chương trình báo để chọn cổng khác và không dừng ứng dụng đó.
 
-Ứng dụng gửi trực tiếp qua Gmail SMTP. Trạng thái sent nghĩa là SMTP chấp nhận, chưa bảo đảm thư đã nằm trong hộp thư đến. Nếu thiếu quyền gửi, bản nháp được giữ lại. Khi khởi động lại cần nhập mã lại.
+Môi trường Python 3.12 có sẵn trên máy này được tệp BAT tận dụng. Máy mới cần cài thư viện theo `requirements.txt` và `requirements-lock.txt`. Nếu chạy thủ công: `python portal.py --open-browser`; tạo nhân viên với tên khác bằng `python portal.py --create-staff ten_nhan_vien`.
+
+Ảnh được xử lý cục bộ bằng mô hình cũ. Lần đầu nạp mô hình có thể lâu; nếu thiếu trọng số cần mạng để tải. Cấp quyền camera khi đến bước chân dung. Không thay kết quả mô hình bằng kết quả giả khi chạy ứng dụng.
+
+## Thông tin cần lưu
+
+| Bảng | Nội dung |
+|---|---|
+| users | Tên đăng nhập, tên hiển thị, vai trò, mật khẩu băm với muối riêng |
+| sessions | Mã phiên băm, người đăng nhập, CSRF, hạn 8 giờ |
+| profiles | Chủ hồ sơ, nhân viên phụ trách, trạng thái, bước đang làm, dữ liệu OCR/chân dung/cảnh báo, kết quả xử lý |
+| versions | Bản kết quả tại mỗi lần nộp, nội dung cảnh báo, thời điểm khách xác nhận |
+| events | Người thực hiện, trạng thái, nội dung và thời điểm chuyển trạng thái |
+| notifications | Người nhận, hồ sơ liên quan, nội dung, thời gian và dấu đã đọc |
+| assets | Mã ảnh ngẫu nhiên, hồ sơ sở hữu, tên tệp nội bộ và thời gian |
+
+Cơ sở dữ liệu ở `private_data/chuvi.sqlite3`, ảnh ở `private_data/uploads/`. Có thể đổi cả thư mục bằng `CHUVI_DATA_DIR`; phải dùng cùng cấu hình khi chạy ứng dụng và tạo nhân viên. Thư mục này được loại khỏi Git, không có đường dẫn tải công khai. SQLite và ảnh **chưa mã hóa khi lưu trên đĩa**; nên dùng dữ liệu thực hành. Số định danh được che bớt trên API/giao diện, bản OCR đầy đủ vẫn nằm trong dữ liệu nội bộ.
+
+Bản nháp lưu sau mỗi bước xử lý thành công; các ô đang gõ chưa bấm xác nhận và ảnh chưa gửi không tự lưu. Hồ sơ JSON từ bản cũ không tự nhập vì chưa xác định được tài khoản sở hữu. Dữ liệu cũ vẫn giữ nguyên. Rút hồ sơ không xóa lịch sử hay ảnh; chưa có chức năng tự dọn dữ liệu.
+
+## Quyền và trạng thái
+
+| Thao tác | Khách hàng | Nhân viên |
+|---|---|---|
+| Xem/sửa nháp | Chỉ hồ sơ của mình; sửa khi Nháp/Cần bổ sung | Không xem nháp chưa nộp |
+| Gửi hồ sơ | Phải đủ bước và xác nhận cảnh báo | Không nộp thay khách |
+| Nhận hồ sơ | Không | Thấy mã hồ sơ trong hàng đợi, nhận rồi mới xem nội dung |
+| Yêu cầu bổ sung/trả kết quả | Không | Chỉ hồ sơ được giao, ở Đang xem xét; bắt buộc ghi phản hồi |
+| Thông báo | Chỉ thông báo của mình | Chỉ thông báo của mình |
+| Cấp vai trò nhân viên | Không tự đăng ký vai trò này | Tạo riêng qua lệnh trên máy chủ |
+
+Luồng: **Nháp → Đã gửi → Đang xem xét → Đã có kết quả**. Khi cần bổ sung: **Đang xem xét → Cần bổ sung → Đã gửi → Đang xem xét**. Khách có thể rút trước khi có kết quả; hồ sơ Đã rút/Đã có kết quả không sửa tiếp. Hai nhân viên cùng nhận sẽ chỉ có một người thành công; thao tác trên phiên bản cũ yêu cầu tải lại.
+
+Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới** để tải lại chi tiết đang mở. Nhân viên xem thông tin định danh đã che số, các kết quả kiểm tra và cảnh báo; chưa có trình xem ảnh gốc cho nhân viên.
+
+## Kịch bản dùng thử
+
+1. Khách tạo hồ sơ, thực hiện đủ sáu bước, thử gửi khi chưa tích xác nhận để thấy hệ thống chặn; tích xác nhận rồi gửi.
+2. Nhân viên nhận hồ sơ, đọc cảnh báo và nhập yêu cầu bổ sung. Khách làm mới để thấy nội dung yêu cầu.
+3. Khách quay lại bước cần sửa, hoàn tất và nộp lại. Phiên bản nộp tăng; bản trước vẫn được giữ trong cơ sở dữ liệu.
+4. Nhân viên nhận bản mới, ghi kết quả và bước tiếp theo. Khách nhận thông báo và xem lịch sử.
+5. Thử tài khoản khách thứ hai để kiểm tra không thấy hồ sơ người khác; tắt/mở ứng dụng để kiểm tra dữ liệu vẫn còn.
+
+## Chế độ email của bản Gradio cũ
+`start_with_email.py` được giữ để đối chiếu bản cũ ở cổng 7860. Đây là giao diện Gradio cũ, không dùng tài khoản, phân quyền hay SQLite mới. Không dùng đường khởi chạy này khi thuyết trình phân hệ mở rộng. Không nhập mật khẩu Gmail để chạy bản mới: nộp hồ sơ và thông báo mới hoạt động hoàn toàn trong hệ thống.
+
+Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard, thanh toán hoặc kiểm tra chỉnh sửa ảnh trong phần công việc này.
 
 ## Kiểm thử
 `python -m unittest discover -s . -p "test_*.py" -q`
 
-Các kiểm thử SMTP dùng giả lập; kiểm tra gửi thật cần tài khoản được cấp quyền. Chỉ chia sẻ dữ liệu mẫu công khai trong samples; không commit hồ sơ người dùng, ảnh căn cước, mật khẩu hoặc mô hình tải về.
+`test_portal.py` chạy HTTP và SQLite thật trên thư mục tạm; OCR, chân dung, so khớp và SMTP được thay bằng đối tượng kiểm thử. Nó kiểm tra đăng nhập, quyền, phiên bản, tiếp nhận đồng thời, yêu cầu bổ sung, thông báo và lưu sau khởi động lại; không chứng minh độ chính xác sinh trắc học. Các kiểm thử cũ tiếp tục được giữ. Không commit dữ liệu trong private_data, mật khẩu hoặc mô hình tải về.

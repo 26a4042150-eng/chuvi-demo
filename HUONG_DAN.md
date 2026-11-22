@@ -1,5 +1,7 @@
 # Hướng dẫn ChủVí eKYC 2.0
 
+> Hướng dẫn này mô tả giao diện Gradio cũ. Từ 22/11/2026, `CHAY_DEMO.bat` và `python app.py` chạy bản có đăng nhập, SQLite và xử lý hồ sơ ở cổng 7861. Xem [README.md](README.md) để dùng bản mới, tạo nhân viên và xem quyền/trạng thái. Phần lưu phiên, email và số bước dưới đây chỉ dùng tham khảo bản cũ.
+
 ## Mục tiêu
 
 ChủVí — Đề xuất giải pháp ứng dụng eKYC kết hợp cảnh báo nguy cơ bị dẫn dụ khi mở tài khoản ngân hàng trực tuyến.

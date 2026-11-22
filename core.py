@@ -95,7 +95,7 @@ def evaluate_rules(q1, q2, q3, q4, q5):
     reasons = [f'Q{i}: {text}' for i, (answer, text) in enumerate(zip(answers, descriptions), 1) if answer == YES]
     guidance = {'Thấp': 'Chưa thấy tín hiệu từ câu trả lời; kết quả này không chứng minh an toàn hoặc phê duyệt mở tài khoản.',
                 'Trung bình': 'Hãy cân nhắc mục đích mở tài khoản. Không giao tài khoản, mật khẩu hoặc OTP cho người khác.',
-                'Cao': 'Nên tạm dừng mở tài khoản và liên hệ ngân hàng qua kênh chính thức. Bản demo chưa chuyển hồ sơ cho nhân viên.'}[level]
+                'Cao': 'Nên tạm dừng mở tài khoản và liên hệ ngân hàng qua kênh chính thức. Cảnh báo cần được xem xét thêm, không phải kết luận gian lận.'}[level]
     return {'level': level, 'score': score, 'max_score': 12, 'reasons': reasons,
             'guidance': guidance, 'has_flags': bool(score), 'rules_version': 'ChuVi-rules-2.0'}
 

@@ -575,8 +575,5 @@ def build_app():
     return app
 
 if __name__=='__main__':
-    from engines import warmup_ocr
-    print('Đang chuẩn bị OCR. Chờ thông báo địa chỉ web trước khi sử dụng...',flush=True)
-    warmup_ocr()
-    build_app().queue().launch(server_name='127.0.0.1',server_port=int(os.environ.get('CHUVI_PORT','7860')),inbrowser=True,share=False,css=CSS)
-
+    from portal import main
+    main()
