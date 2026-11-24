@@ -53,6 +53,12 @@ class CaseStore:
             CREATE TABLE IF NOT EXISTS assets(
               id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id),
               filename TEXT NOT NULL, created REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS payments(
+              id TEXT PRIMARY KEY, profile_id TEXT NOT NULL REFERENCES profiles(id),
+              txn_ref TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL,
+              status TEXT NOT NULL DEFAULT 'pending', transaction_no TEXT NOT NULL DEFAULT '',
+              bank_code TEXT NOT NULL DEFAULT '', response_code TEXT NOT NULL DEFAULT '',
+              pay_date TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS profile_owner ON profiles(owner_id);
             CREATE INDEX IF NOT EXISTS notification_user ON notifications(user_id,created);
             ''')
@@ -248,6 +254,8 @@ class CaseStore:
             row['events']=[dict(r) for r in c.execute('SELECT kind,note,created FROM events WHERE profile_id=? ORDER BY created',(pid,))]
             v=c.execute('SELECT snapshot FROM versions WHERE profile_id=? AND version=?',(pid,row['version'])).fetchone()
             row['snapshot']=json.loads(v['snapshot']) if v else None
+            payment=c.execute('SELECT txn_ref,amount,status,transaction_no,bank_code,response_code,pay_date,updated FROM payments WHERE profile_id=? ORDER BY created DESC LIMIT 1',(pid,)).fetchone()
+            row['payment']=dict(payment) if payment else None
         if user['role']=='customer':
             import workflow
             fields=(state.get('document') or {}).get('fields',{}).copy()
@@ -260,6 +268,47 @@ class CaseStore:
                           'answers':state.get('ui_answers',[])}
             row['draft']['analysis']=workflow.public_report(state)
         return row
+
+    def create_payment(self,pid,user):
+        with self.connection() as c:
+            row=self._get(c,pid,user,True)
+            state=json.loads(row['state_json'])
+            if not state.get('risk'):
+                raise CaseError('Cần hoàn thành kết quả cảnh báo trước khi thanh toán.',400)
+            existing=c.execute('SELECT * FROM payments WHERE profile_id=? ORDER BY created DESC LIMIT 1',(pid,)).fetchone()
+            if existing and existing['status']=='success':
+                return dict(existing)
+            now=time.time()
+            txn_ref='CV'+time.strftime('%Y%m%d%H%M%S')+secrets.token_hex(4).upper()
+            c.execute('INSERT INTO payments VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                      (uuid.uuid4().hex,pid,txn_ref,10000,'pending','', '', '', '',now,now))
+            payment=c.execute('SELECT * FROM payments WHERE txn_ref=?',(txn_ref,)).fetchone()
+            self.event(c,pid,user,'payment_pending','Tạo giao dịch thanh toán sandbox 10.000 VNĐ.')
+            return dict(payment)
+
+    def payment_for_profile(self,pid,user):
+        with self.connection() as c:
+            self._get(c,pid,user)
+            row=c.execute('SELECT * FROM payments WHERE profile_id=? ORDER BY created DESC LIMIT 1',(pid,)).fetchone()
+            return dict(row) if row else None
+
+    def update_payment(self,pid,txn_ref,status,transaction_no='',bank_code='',response_code='',pay_date=''):
+        with self.connection() as c:
+            row=c.execute('''SELECT p.*, pr.owner_id FROM payments p
+                             JOIN profiles pr ON pr.id=p.profile_id
+                             WHERE p.profile_id=? AND p.txn_ref=?''',(pid,txn_ref)).fetchone()
+            if not row:
+                raise CaseError('Không tìm thấy giao dịch thanh toán.',404)
+            c.execute('''UPDATE payments SET status=?,transaction_no=?,bank_code=?,response_code=?,pay_date=?,updated=?
+                         WHERE id=?''',(status,transaction_no,bank_code,response_code,pay_date,time.time(),row['id']))
+            note='Thanh toán sandbox thành công.' if status=='success' else 'Thanh toán sandbox thất bại.'
+            c.execute('INSERT INTO events(id,profile_id,actor_id,kind,note,created) VALUES(?,?,?,?,?,?)',
+                      (uuid.uuid4().hex,pid,row['owner_id'],'payment_'+status,note,time.time()))
+
+    def payment_by_txn_ref(self,txn_ref):
+        with self.connection() as c:
+            row=c.execute('SELECT profile_id,txn_ref,amount,status FROM payments WHERE txn_ref=?',(txn_ref,)).fetchone()
+            return dict(row) if row else None
 
     def notifications(self,user):
         with self.connection() as c:

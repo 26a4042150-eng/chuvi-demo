@@ -196,6 +196,18 @@ class TestPortal(unittest.TestCase):
         r=self.b.post(f'/api/profiles/{pid}/images/documents',data={'revision':1},files={'front':('bad.png',b'not image','image/png')})
         self.assertEqual(r.status_code,404)
 
+    def test_vnpay_sandbox_signature_and_amount(self):
+        import vnpay
+        from urllib.parse import urlparse, parse_qs
+        config={'tmn_code':'TEST1234','hash_secret':'sandbox-secret','payment_url':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html','public_base_url':'https://demo.example','ipn_url':''}
+        url=vnpay.build_payment_url('CVTEST0001',10000,'127.0.0.1','https://demo.example',config)
+        parsed=parse_qs(urlparse(url).query)
+        params={key:values[0] for key,values in parsed.items()}
+        self.assertEqual(params['vnp_Amount'],'1000000')
+        self.assertTrue(vnpay.verify_callback(params,config['hash_secret']))
+        params['vnp_Amount']='2000000'
+        self.assertFalse(vnpay.verify_callback(params,config['hash_secret']))
+
     def test_http_headers_and_static_shell(self):
         r=self.a.get('/')
         self.assertEqual(r.status_code,200)

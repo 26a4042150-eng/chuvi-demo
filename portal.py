@@ -8,13 +8,29 @@ import threading
 import time
 from pathlib import Path
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from case_store import CaseStore, CaseError, STATUSES
 import workflow as flow
+import vnpay
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('CHUVI_DATA_DIR',str(ROOT/'private_data'))).resolve()
+
+
+def load_env_file():
+    path=ROOT/'.env'
+    if not path.exists():
+        return
+    for raw in path.read_text(encoding='utf-8').splitlines():
+        line=raw.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key,value=line.split('=',1)
+        key=key.strip()
+        value=value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key]=value
 
 class Credentials(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -32,6 +48,8 @@ class Command(BaseModel):
     step: int=Field(default=0,ge=0,le=5)
 
 def create_app(data_dir=None):
+    load_env_file()
+    payment_config=vnpay.load_config()
     folder=Path(data_dir or DATA).resolve()
     store=CaseStore(folder/'chuvi.sqlite3')
     uploads=folder/'uploads'
@@ -127,10 +145,62 @@ def create_app(data_dir=None):
     def detail(pid:str,request:Request):
         return store.detail(pid,user(request))
 
+    @app.post('/api/profiles/{pid}/payment/vnpay')
+    def create_vnpay_payment(pid:str,request:Request):
+        actor=user(request)
+        if not payment_config['enabled']:
+            raise CaseError('Thanh toán sandbox chưa được cấu hình.',503)
+        payment=store.create_payment(pid,actor)
+        public_base=payment_config['public_base_url'] or str(request.base_url).rstrip('/')
+        redirect_url=vnpay.build_payment_url(
+            payment['txn_ref'],10000,request.client.host if request.client else '127.0.0.1',
+            public_base,payment_config,
+        )
+        return {'redirect_url':redirect_url,'payment':{'txn_ref':payment['txn_ref'],'amount':payment['amount'],'status':payment['status']}}
+
+    @app.get('/api/payments/vnpay/return')
+    def vnpay_return(request:Request):
+        params=dict(request.query_params)
+        if not vnpay.verify_callback(params,payment_config['hash_secret']):
+            raise CaseError('Chữ ký VNPay sandbox không hợp lệ.',400)
+        txn_ref=params.get('vnp_TxnRef','')
+        payment=store.payment_by_txn_ref(txn_ref)
+        if not payment:
+            raise CaseError('Không tìm thấy giao dịch sandbox.',404)
+        success=(params.get('vnp_ResponseCode')=='00' and
+                 params.get('vnp_TransactionStatus','')=='00' and
+                 params.get('vnp_Amount')==str(payment['amount']*100))
+        store.update_payment(payment['profile_id'],txn_ref,'success' if success else 'failed',
+                             params.get('vnp_TransactionNo',''),params.get('vnp_BankCode',''),
+                             params.get('vnp_ResponseCode',''),params.get('vnp_PayDate',''))
+        return RedirectResponse(url=f'/#/ho-so/{payment["profile_id"]}')
+
+    @app.get('/api/payments/vnpay/ipn')
+    def vnpay_ipn(request:Request):
+        params=dict(request.query_params)
+        txn_ref=params.get('vnp_TxnRef','')
+        payment=store.payment_by_txn_ref(txn_ref)
+        if not payment:
+            return JSONResponse({'RspCode':'01','Message':'Order not found'})
+        if not vnpay.verify_callback(params,payment_config['hash_secret']):
+            return JSONResponse({'RspCode':'97','Message':'Invalid signature'})
+        if params.get('vnp_Amount')!=str(payment['amount']*100):
+            return JSONResponse({'RspCode':'04','Message':'Invalid amount'})
+        success=(params.get('vnp_ResponseCode')=='00' and
+                 params.get('vnp_TransactionStatus','')=='00')
+        store.update_payment(payment['profile_id'],txn_ref,'success' if success else 'failed',
+                             params.get('vnp_TransactionNo',''),params.get('vnp_BankCode',''),
+                             params.get('vnp_ResponseCode',''),params.get('vnp_PayDate',''))
+        return JSONResponse({'RspCode':'00','Message':'Confirm Success'})
+
     @app.post('/api/profiles/{pid}/action')
     def command(pid:str,body:Command,request:Request):
         actor=user(request)
         if body.action=='submit':
+            if payment_config['enabled']:
+                payment=store.payment_for_profile(pid,actor)
+                if not payment or payment['status']!='success':
+                    raise CaseError('Hoàn thành thanh toán sandbox 10.000 VNĐ trước khi gửi hồ sơ.',400)
             store.submit(pid,actor,body.revision,body.agreed)
         elif body.action in ('receive','request_info','close','withdraw'):
             store.transition(pid,actor,body.revision,body.action,body.note)

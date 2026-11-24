@@ -38,6 +38,26 @@ Môi trường Python 3.12 có sẵn trên máy này được tệp BAT tận d�
 
 Ảnh được xử lý cục bộ bằng mô hình cũ. Lần đầu nạp mô hình có thể lâu; nếu thiếu trọng số cần mạng để tải. Cấp quyền camera khi đến bước chân dung. Không thay kết quả mô hình bằng kết quả giả khi chạy ứng dụng.
 
+## Thanh toán VNPay Sandbox
+
+Luồng demo phân rõ các vai trò:
+
+- **Người mua:** khách hàng đăng nhập và yêu cầu dịch vụ ChủVí.
+- **Người sử dụng:** chính khách hàng thực hiện cung cấp ảnh, xác nhận thông tin, chụp chân dung và trả lời cảnh báo.
+- **Người cung cấp:** ChủVí hướng dẫn quy trình, xử lý mô hình địa phương và chuyển hồ sơ tới nhân viên xem xét.
+- **Người nhận thanh toán thử:** merchant VNPay Sandbox ChủVí, không phải tài khoản ngân hàng thật.
+
+Dịch vụ thanh toán sandbox là lệ phí thử `10.000 VNĐ`. Nó chỉ mô phỏng khoản thanh toán để kích hoạt nộp yêu cầu xem xét; không thu tiền thật và không mở/tạo tài khoản ngân hàng.
+
+1. Sao chép `.env.example` thành `.env`.
+2. Điền `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` nhận được qua email VNPay vào `.env`. Không commit `.env` hoặc gửi secret trong chat.
+3. Khi chạy công khai, đặt `CHUVI_PUBLIC_BASE_URL` bằng URL HTTPS công khai, ví dụ URL do Cloudflare Tunnel hoặc ngrok cung cấp.
+4. Đặt `VNPAY_IPN_URL` bằng `CHUVI_PUBLIC_BASE_URL/api/payments/vnpay/ipn` để VNPay gọi xác nhận server-to-server.
+5. Chạy ứng dụng, hoàn thành hồ sơ đến bước kết quả, rồi bấm `Thanh toán thử 10.000 VNĐ`.
+6. Thanh toán sandbox bằng thẻ NCB test trong email VNPay. Không nhập thẻ/OTP thật.
+
+Khi thiếu cấu hình VNPay, hệ thống chạy eKYC bình thường và không yêu cầu thanh toán. Khi cấu hình Sandbox đủ `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`, khách phải có giao dịch `success` mới được nộp hồ sơ. Hệ thống kiểm tra chữ ký HMACSHA512, mã giao dịch, số tiền và trạng thái VNPay.
+
 ## Thông tin cần lưu
 
 | Bảng | Nội dung |
