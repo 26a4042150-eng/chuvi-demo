@@ -1,4 +1,32 @@
-# Bàn giao hai task của Tín — 23/11/2026
+# Kịch bản kiểm thử phần mềm của Tín
+
+## Bổ sung bộ câu hỏi theo hoàn cảnh — 28/11/2026
+
+Phần bên dưới ngày 23/11 là lịch sử bộ 5 câu. Portal hiện dùng 7 câu từ tài liệu BTL_CNDVTC của Hồng; dữ liệu mới nằm ở `samples/canh_bao_hoan_canh.json` và logic ở `risk_rules.py`.
+
+| Mã | Thao tác | Kết quả mong đợi | Kiểm tra |
+|---|---|---|---|
+| HC01–HC07 | Các bộ câu trả lời trong JSON mới | Đúng điểm, mức, mã tự luận hoạt động | test_risk_rules |
+| HC08 | Duyệt 128 tổ hợp | 1 Thấp, 4 Trung bình, 123 Cao; 112 tổ hợp có dấu hiệu trực tiếp, 11 Cao do tích lũy | test_risk_rules |
+| HC09 | Thiếu câu, sai phiên bản, tự luận 501 ký tự, mã tự luận không hoạt động | Từ chối, revision và kết quả cũ không đổi | test_portal |
+| HC10 | Đổi hoàn cảnh trong biểu mẫu | Chỉ hiện T1 hoặc các ô T2–T4 phù hợp; bỏ nội dung ô đã ẩn | tools/check_portal_ui.py |
+| HC11 | Nộp khi chưa xác nhận; nộp Cao sau xác nhận | Chặn trước xác nhận; lưu nguyên văn câu xác nhận, mức, thời điểm và người xác nhận | test_portal + trình duyệt |
+| HC12 | Nhân viên chưa nhận/một nhân viên khác xem tự luận | Từ chối; chỉ chủ hồ sơ và nhân viên được giao được xem | test_portal |
+| HC13 | Yêu cầu bổ sung, đổi câu trả lời, gửi với revision cũ, nộp lại | Chặn revision cũ; cần xác nhận lại; tăng version và giữ nguyên snapshot trước | test_portal |
+| HC14 | Hủy hồ sơ mức Cao | Chặn khi chưa xác nhận; ghi lựa chọn và khóa sửa sau khi hủy | test_portal |
+| HC15 | Hồ sơ Cao được gửi trước hồ sơ Thấp | Nhân viên thấy Cao trước dù Thấp mới hơn | test_portal |
+| HC16 | Nháp cũ 5 câu tại bước kết quả | Yêu cầu làm bộ 7 câu trước khi nộp; không tự chuyển đáp án cũ | test_portal |
+| HC17 | Tự luận chứa thẻ script, tải lại, màn hình 390px | Hiển thị dạng chữ, không chạy script; giữ dữ liệu đã xác nhận; không tràn ngang | tools/check_portal_ui.py |
+
+Lệnh kiểm tra mới: `python -m unittest test_risk_rules test_portal -q`.
+Kiểm tra trình duyệt tùy chọn: cài `playwright`, có Chrome, chạy `python tools/check_portal_ui.py`. Script tự tạo máy chủ/SQLite tạm, giả lập kết quả mô hình ở bước chuẩn bị và đóng sau khi chạy; không sử dụng hồ sơ hiện có.
+Trong môi trường Python portable đã chuẩn bị trên máy này, thay `python` bằng `.venv\runtime\python.exe`.
+
+Phần tích hợp còn phụ thuộc bàn giao: chat riêng, dashboard, thanh toán sandbox, kiểm tra mã băm toàn vẹn. Khi có mô-đun, cần kiểm tra quyền theo hồ sơ, callback thanh toán lặp, thay đổi ngoài quy trình và luồng xuyên suốt trước khi chốt dòng 21/25 của bảng công việc.
+
+## Hồ sơ bàn giao cũ — 23/11/2026
+
+Các mục dưới đây giữ lại để đối chiếu đợt trước. Dùng bảng HC và JSON mới ở trên khi kiểm thử cảnh báo trong portal hiện tại.
 
 ## 1. Phạm vi và thứ tự làm
 

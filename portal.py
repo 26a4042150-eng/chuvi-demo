@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from case_store import CaseStore, CaseError, STATUSES
 import workflow as flow
+import risk_rules
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('CHUVI_DATA_DIR',str(ROOT/'private_data'))).resolve()
@@ -28,7 +29,9 @@ class Command(BaseModel):
     revision: int=Field(ge=0)
     agreed: bool=False
     note: str=Field(default='',max_length=2000)
-    answers: list[str]=Field(default_factory=list,max_length=5)
+    answers: list[str]=Field(default_factory=list,max_length=7)
+    questionnaire_version: str=Field(default=risk_rules.VERSION,max_length=80)
+    essays: dict[str,str]=Field(default_factory=dict,max_length=4)
     step: int=Field(default=0,ge=0,le=5)
 
 def create_app(data_dir=None):
@@ -119,6 +122,11 @@ def create_app(data_dir=None):
     def profiles(request:Request):
         return {'profiles':store.list_profiles(user(request)),'statuses':STATUSES}
 
+    @app.get('/api/questionnaire')
+    def questionnaire(request:Request):
+        user(request)
+        return risk_rules.catalog()
+
     @app.post('/api/profiles')
     def new_profile(request:Request):
         return {'id':store.create_profile(user(request))}
@@ -133,7 +141,7 @@ def create_app(data_dir=None):
         if body.action=='submit':
             store.submit(pid,actor,body.revision,body.agreed)
         elif body.action in ('receive','request_info','close','withdraw'):
-            store.transition(pid,actor,body.revision,body.action,body.note)
+            store.transition(pid,actor,body.revision,body.action,body.note,body.agreed)
         else:
             row=store.get(pid,actor,True)
             if row['revision']!=body.revision:
@@ -144,10 +152,7 @@ def create_app(data_dir=None):
             elif body.action=='review':
                 state=flow.confirm_review(state,body.agreed)
             elif body.action=='risk':
-                if len(body.answers)!=5:
-                    raise CaseError('Cần trả lời đủ năm câu hỏi.')
-                state=flow.finish_risk(flow.open_risk(state),*body.answers)
-                state['ui_answers']=body.answers
+                state=flow.finish_context_risk(state,body.answers,body.essays,body.questionnaire_version)
             elif body.action=='back':
                 state=flow.back_to(state,body.step)
             else:
@@ -271,7 +276,7 @@ def main():
     if not 1 <= args.port <= 65535:
         parser.error('Cổng cần nằm trong khoảng 1–65535.')
     if args.create_staff:
-        password=getpass.getpass('Mật khẩu nhân viên (ít nhất 10 ký tự): ')
+        password=getpass.getpass('Mật khẩu nhân viên (ít nhất 6 ký tự): ')
         if password!=getpass.getpass('Nhập lại mật khẩu: '):
             raise SystemExit('Mật khẩu không khớp.')
         try:

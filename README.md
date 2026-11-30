@@ -17,12 +17,22 @@ Màn hình chính mới dùng FastAPI và HTML/JavaScript để mọi truy cập
 1. Đồng ý xử lý dữ liệu.
 2. Nhận hai mặt giấy tờ, chạy OCR, hiển thị thông tin ngay bên dưới để khách đối chiếu và tích xác nhận. Nếu đổi ảnh, phải xử lý lại trước khi xác nhận.
 3. Chụp webcam, phân tích chân dung và so khớp khuôn mặt.
-4. Năm câu hỏi cảnh báo: trọng số 3–2–3–2–2. Q1/Q3 Có hoặc tổng từ 4 là Cao; 2 là Trung bình; 0 là Thấp.
+4. Bảy câu hỏi cảnh báo theo hoàn cảnh H1.1–H3.3, trọng số 2–2–2–3–3–3–2, tối đa 17 điểm. Có ở H2.2/H3.1/H3.2 hoặc tổng từ 4 là Cao; 2 là Trung bình; 0 là Thấp. Các ô tự luận T1–T4 hiện theo hoàn cảnh, tối đa 500 ký tự/ô, không bắt buộc và không chấm điểm.
 5. Báo cáo dữ liệu, kết quả xử lý và phân tích cảnh báo; nộp hoặc lưu nháp.
 
 Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại từ Chân dung sẽ mở lại Giấy tờ cùng kết quả OCR đã lưu. Hồ sơ đang làm từ bản sáu bước vẫn tiếp tục được; trạng thái nội bộ được giữ tương thích với dữ liệu cũ.
 
-Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng, phép quy đổi và năm câu hỏi cũ được giữ; chưa triển khai bộ câu hỏi theo hoàn cảnh. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
+Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng và phép quy đổi được giữ. Portal sử dụng bộ câu hỏi theo hoàn cảnh trong `risk_rules.py`; bản Gradio cũ vẫn dùng 5 câu hỏi để đối chiếu. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
+
+## Bộ câu hỏi theo hoàn cảnh — 28/11/2026
+
+- Nguồn: [BTL_CNDVTC, Hồng → bộ câu hỏi cảnh báo](https://docs.google.com/document/d/1560MG8fAMv-VBNGEEJYNKVqkuwDWqcliy6bq9aWKtcw/edit?tab=t.bcan9f5zls2h). Mã phiên bản: `ChuVi-context-1.0`.
+- `GET /api/questionnaire` cung cấp nội dung, mã câu, nhóm, trọng số, tự luận và nhắc bảo mật. Khi gửi hành động `risk`, truyền `questionnaire_version`, mảng `answers` đúng thứ tự catalog và `essays` dạng `{ "T2": "..." }`. Máy chủ tự tính toàn bộ điểm/mức; từ chối thiếu câu, phiên bản sai, tự luận quá dài hoặc không đúng hoàn cảnh.
+- T1 hiện khi cả 7 câu Không; T2 khi H1.1/H1.2 Có; T3 khi H2.1/H2.2 Có; T4 khi H3.1/H3.2/H3.3 Có. Nhiều hoàn cảnh hiện đồng thời T2–T4 và ẩn T1. Khi một ô bị ẩn, nội dung cũ của ô đó được bỏ.
+- Mỗi mức có giải thích và câu xác nhận riêng. Nút nộp bị khóa đến khi tích xác nhận. Mức Cao có thêm lựa chọn hủy yêu cầu; hủy cũng lưu xác nhận. Không tự mở tài khoản hoặc tự kết luận gian lận.
+- Bản nộp lưu phiên bản câu hỏi, từng câu trả lời/điểm, các mô tả tự luận, thời điểm/người xác nhận và nguyên văn nội dung đã xác nhận. Nhân viên được giao xem được thông tin này. Hàng đợi chỉ lộ mức cảnh báo cùng metadata hồ sơ, ưu tiên Cao rồi Trung bình rồi Thấp.
+- Nháp cũ 5 câu phải làm lại bước Cảnh báo trước khi nộp; các bản đã nộp cũ vẫn được giữ. Báo cáo kiểm tra JSON tải về không chứa tự luận; tự luận chỉ có trong chi tiết hồ sơ có phân quyền.
+- Chat, dashboard, thanh toán sandbox và kiểm tra mã băm toàn vẹn lúc nộp vẫn cần mô-đun bàn giao của Vanh/Tùng; chưa nghiệm thu tích hợp các phần đó.
 
 ## Chạy
 1. Chạy `CHAY_DEMO.bat` hoặc Ctrl+Shift+B trong VS Code. Trang mới mở tại **http://127.0.0.1:7861** (có thể đổi bằng `CHUVI_PORT`).
@@ -80,10 +90,10 @@ Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới*
 ## Chế độ email của bản Gradio cũ
 `start_with_email.py` được giữ để đối chiếu bản cũ ở cổng 7860. Đây là giao diện Gradio cũ, không dùng tài khoản, phân quyền hay SQLite mới. Không dùng đường khởi chạy này khi thuyết trình phân hệ mở rộng. Không nhập mật khẩu Gmail để chạy bản mới: nộp hồ sơ và thông báo mới hoạt động hoàn toàn trong hệ thống.
 
-Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard, thanh toán hoặc kiểm tra chỉnh sửa ảnh trong phần công việc này.
+Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard, thanh toán sandbox hoặc mã băm phát hiện thay đổi nội dung hồ sơ trong phần công việc này.
 
 ## Kiểm thử
-Kịch bản, dữ liệu đầu vào/kết quả mong đợi và hướng dẫn bàn giao giao diện: [KICH_BAN_KIEM_THU.md](KICH_BAN_KIEM_THU.md). Dữ liệu giả lập dùng chung: [samples/kich_ban_mau.json](samples/kich_ban_mau.json).
+Kịch bản, dữ liệu đầu vào/kết quả mong đợi và hướng dẫn bàn giao giao diện: [KICH_BAN_KIEM_THU.md](KICH_BAN_KIEM_THU.md). Bộ 7 câu hiện tại: [samples/canh_bao_hoan_canh.json](samples/canh_bao_hoan_canh.json). Bộ 5 câu của bản Gradio cũ: [samples/kich_ban_mau.json](samples/kich_ban_mau.json). Kết quả chạy và giới hạn: [KET_QUA_KIEM_THU.md](KET_QUA_KIEM_THU.md).
 
 `python -m unittest discover -s . -p "test_*.py" -q`
 

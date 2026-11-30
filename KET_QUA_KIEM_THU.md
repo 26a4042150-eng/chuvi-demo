@@ -1,5 +1,35 @@
 # Kiểm thử ChủVí
 
+## Lần chạy kiểm tra lại sau khi tạo tài khoản demo
+
+- Toàn bộ `unittest discover`: **102/102 đạt**, 31,661 giây, mã thoát 0. Bao gồm kiểm tra đủ 128 tổ hợp của bộ 7 câu, phân quyền, nộp/bổ sung/nộp lại, thông báo, dữ liệu sau khởi động lại và tương thích bản nộp cũ.
+- `tools/check_portal_ui.py`: **PASS** trên Chrome; không có lỗi JavaScript. Kiểm tra T1–T4, mức Trung bình/Cao, tải lại, escape HTML, xác nhận trước khi nộp, màn hình điện thoại, tiếp nhận và yêu cầu bổ sung. Dữ liệu kiểm thử nằm trong SQLite tạm riêng.
+- `pip check`: không có yêu cầu thư viện bị xung đột. `git diff --check`: mã thoát 0; chỉ thông báo chuẩn hóa LF/CRLF của Git trên Windows.
+- Vẫn có `ResourceWarning: unclosed event loop` trong bộ kiểm thử Gradio cũ; không làm thất bại kiểm thử. OCR/so khớp trong kiểm thử luồng được giả lập, nên lần chạy này không xác nhận độ chính xác mô hình trên ảnh thực tế.
+- Đối chiếu lại các API, kho hồ sơ và giao diện hiện tại: chưa có chat theo hồ sơ, dashboard thống kê, thanh toán sandbox hay kiểm tra mã băm toàn vẹn bản nộp. Mã băm mật khẩu/phiên đăng nhập và kiểm tra ảnh đầu vào hiện có không thay thế chức năng toàn vẹn hồ sơ.
+- Kết luận phần mềm: **dòng 2, 10, 11, 12, 13 đạt trong phạm vi đã triển khai; dòng 21 và 25 mới hoàn thành một phần**, chưa đủ điều kiện đánh dấu hoàn thành toàn bộ. Các phần viết báo cáo/dự toán (dòng 22, 27) chưa được nghiệm thu trong lần kiểm tra code này.
+
+## Tích hợp bộ câu hỏi theo hoàn cảnh — 28/11/2026
+
+- Nguồn yêu cầu: tài liệu [BTL_CNDVTC, tab bộ câu hỏi cảnh báo của Hồng](https://docs.google.com/document/d/1560MG8fAMv-VBNGEEJYNKVqkuwDWqcliy6bq9aWKtcw/edit?tab=t.bcan9f5zls2h). Portal dùng bộ `ChuVi-context-1.0`: 7 câu, 3 nhóm, tự luận T1–T4 theo điều kiện. Phần tự luận không chấm điểm; tối đa 500 ký tự/ô, kèm nhắc bảo mật.
+- `.venv/runtime/python.exe -m unittest discover -s . -p "test_*.py" -q`: **102 kiểm thử đạt**, 30,478 giây, mã thoát 0. Còn `ResourceWarning: unclosed event loop` từ bộ Gradio cũ; không có kiểm thử thất bại. Bộ quy tắc kiểm tra đủ **128 tổ hợp**: 1 Thấp, 4 Trung bình, 123 Cao; 112 tổ hợp có dấu hiệu trực tiếp, 11 Cao do tích lũy.
+- Đã kiểm tra bằng HTTP/SQLite: thiếu/sai câu trả lời, phiên bản cũ, tự luận không phù hợp/quá dài; chặn nộp chưa xác nhận; lưu nguyên văn xác nhận kèm mức, phiên bản quy tắc, thời điểm và người xác nhận; lưu tự luận riêng theo từng lần nộp; phân quyền; nộp lại giữ nguyên bản trước; chặn revision cũ; ưu tiên hàng đợi mức Cao; xác nhận và ghi nhận hủy yêu cầu mức Cao. Nháp 5 câu phải trả lời lại trước khi nộp; bản đã nộp trước nâng cấp vẫn đọc được.
+- `.venv/runtime/python.exe tools/check_portal_ui.py`: **PASS** trên Chrome chạy tự động. Đã kiểm tra điều kiện hiện/ẩn và xóa ô tự luận, kết quả Trung bình/Cao, tải lại dữ liệu, hiển thị văn bản chứa thẻ script an toàn, khóa nút trước xác nhận, gửi hồ sơ, nhân viên tiếp nhận và yêu cầu bổ sung. Không có lỗi JavaScript; màn hình 390px không tràn ngang. Đã xem ảnh chụp màn hình điện thoại và trang nhân viên trong `.venv/ui-check/`.
+- `pip check`: không có xung đột yêu cầu thư viện. Import EasyOCR và DeepFace thành công sau khi nạp cấu hình thư mục mô hình của ứng dụng. Môi trường Python portable nằm trong `.venv/runtime`; hai tệp BAT đã nhận diện môi trường này. Trọng số mô hình còn có thể cần tải trong lần sử dụng đầu tiên.
+- Kiểm thử luồng dùng kết quả OCR/so khớp giả lập và dữ liệu tạm riêng; **không phải phép đo độ chính xác mô hình**. Không sửa hồ sơ người dùng, không gửi email và không thực hiện giao dịch thật. Báo cáo JSON tải xuống không chứa nội dung tự luận.
+
+| Công việc phần mềm của Tín | Kết quả trong repo |
+|---|---|
+| Dòng 2: rà soát dữ liệu, quyền và trạng thái | Đã đối chiếu và kiểm thử lại |
+| Dòng 10: tài khoản, hai phân hệ, phân quyền, lưu hồ sơ | Có sẵn; kiểm thử hồi quy đạt |
+| Dòng 11: kịch bản và dữ liệu mẫu | Bổ sung HC01–HC17 và 7 mẫu JSON mới |
+| Dòng 12: câu hỏi mới, giải thích và xác nhận | Đã tích hợp vào API, giao diện, hồ sơ và bản nộp |
+| Dòng 13: gửi yêu cầu, trạng thái, thông báo | Đã nối bộ câu hỏi mới vào luồng hiện có; kiểm thử đạt |
+| Dòng 21: tích hợp toàn bộ chức năng | Đã chạy luồng hiện có; chưa thể nghiệm thu toàn bộ khi thiếu chat, dashboard, thanh toán sandbox, mã băm toàn vẹn |
+| Dòng 25: kiểm thử hệ thống và tổng hợp kết quả | Đã ghi kết quả cho mã hiện có; cần kiểm thử bổ sung khi các mô-đun còn thiếu được bàn giao |
+
+Các dòng viết Chương II/III không thuộc yêu cầu thực hiện trong phần mềm. Chưa cập nhật trạng thái trên Google Sheet hoặc sửa báo cáo Google Docs.
+
 ## Rà soát hai task của Tín — 23/11/2026
 
 - Chạy lại `python -m unittest discover -s . -p "test_*.py" -q`: **92 kiểm thử đạt**, 142,026 giây, mã thoát 0. Có cảnh báo `ResourceWarning: unclosed event loop` từ bộ kiểm thử giao diện cũ; không có kiểm thử thất bại.

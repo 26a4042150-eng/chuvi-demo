@@ -34,6 +34,7 @@ def require(state, condition, message):
 def invalidate(state, from_step):
     s = deepcopy(state or fresh_session())
     s.pop('submission',None)
+    s.pop('acknowledgement',None)
     for threshold, key, empty in [(1,'document',None),(2,'reviewed',False),
                                   (3,'portrait',None),(3,'matching',None),(4,'risk',None)]:
         if from_step <= threshold:
@@ -185,6 +186,20 @@ def finish_risk(state,q1,q2,q3,q4,q5):
     except ValueError as exc:
         raise FlowError(str(exc)) from exc
     return visit(s,5)
+
+
+def finish_context_risk(state, answers, essays, version):
+    from risk_rules import assessment
+    require(state, matching_passes(state.get('matching')),
+            'Chưa đạt điều kiện so khớp. Hãy thử lại bước chân dung.')
+    s = deepcopy(state)
+    try:
+        s['risk'], s['risk_assessment'] = assessment(answers, essays, version)
+    except ValueError as exc:
+        raise FlowError(str(exc)) from exc
+    s['ui_answers'] = list(answers)
+    s.pop('acknowledgement', None)
+    return visit(s, 5)
 
 def back_to(state,step):
     s=deepcopy(state or fresh_session())

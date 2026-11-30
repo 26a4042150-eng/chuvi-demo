@@ -1,0 +1,13 @@
+{
+  "rules_version": "ChuVi-context-1.0",
+  "question_ids": ["H1.1", "H1.2", "H2.1", "H2.2", "H3.1", "H3.2", "H3.3"],
+  "cases": [
+    {"id":"HC01", "answers":["Không","Không","Không","Không","Không","Không","Không"], "essays":{"T1":"Chi tiêu cá nhân"}, "score":0, "level":"Thấp", "active_essays":["T1"]},
+    {"id":"HC02", "answers":["Có","Không","Không","Không","Không","Không","Không"], "essays":{"T2":"Tin tuyển dụng trực tuyến"}, "score":2, "level":"Trung bình", "active_essays":["T2"]},
+    {"id":"HC03", "answers":["Không","Không","Có","Không","Không","Không","Không"], "essays":{"T3":"Hứa tiền công mở tài khoản"}, "score":2, "level":"Trung bình", "active_essays":["T3"]},
+    {"id":"HC04", "answers":["Không","Không","Không","Có","Không","Không","Không"], "essays":{"T3":"Người quen nhờ đứng tên"}, "score":3, "level":"Cao", "active_essays":["T3"]},
+    {"id":"HC05", "answers":["Không","Không","Không","Không","Không","Có","Không"], "essays":{"T4":"Có yêu cầu cung cấp thông tin bảo mật"}, "score":3, "level":"Cao", "active_essays":["T4"]},
+    {"id":"HC06", "answers":["Có","Không","Có","Không","Không","Không","Không"], "essays":{}, "score":4, "level":"Cao", "active_essays":["T2","T3"]},
+    {"id":"HC07", "answers":["Có","Có","Có","Có","Có","Có","Có"], "essays":{}, "score":17, "level":"Cao", "active_essays":["T2","T3","T4"]}
+  ]
+}

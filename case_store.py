@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 import time
 import uuid
+import risk_rules
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -76,8 +77,8 @@ class CaseStore:
         username = username.strip().lower()
         if not re.fullmatch(r'[a-z0-9_.@+-]{3,80}', username):
             raise CaseError('Tên đăng nhập gồm 3–80 ký tự: chữ không dấu, số, _ . @ + -')
-        if not 10 <= len(password) <= 128 or not 1 <= len(name.strip()) <= 80:
-            raise CaseError('Mật khẩu cần 10–128 ký tự; tên hiển thị cần 1–80 ký tự.')
+        if not 6 <= len(password) <= 128 or not 1 <= len(name.strip()) <= 80:
+            raise CaseError('Mật khẩu cần 6–128 ký tự; tên hiển thị cần 1–80 ký tự.')
         if role not in ('customer','staff'):
             raise CaseError('Vai trò không hợp lệ.')
         salt = secrets.token_hex(16)
@@ -164,16 +165,23 @@ class CaseStore:
     def list_profiles(self,user):
         with self.connection() as c:
             if user['role']=='customer':
-                rows=c.execute('SELECT id,status,revision,version,updated FROM profiles WHERE owner_id=? ORDER BY updated DESC',(user['id'],)).fetchall()
+                rows=c.execute('SELECT id,status,revision,version,updated,state_json FROM profiles WHERE owner_id=? ORDER BY updated DESC',(user['id'],)).fetchall()
             else:
                 # Unassigned queue intentionally contains no identity or case answers.
-                rows=c.execute('''SELECT id,status,revision,version,updated,assigned_id FROM profiles
+                rows=c.execute('''SELECT id,status,revision,version,updated,assigned_id,state_json FROM profiles
                     WHERE assigned_id=? OR (status='submitted' AND assigned_id IS NULL) ORDER BY updated DESC''',(user['id'],)).fetchall()
-        return [dict(r) for r in rows]
+        results=[]
+        for r in rows:
+            item=dict(r)
+            state=json.loads(item.pop('state_json'))
+            item['risk_level']=(state.get('risk') or {}).get('level')
+            results.append(item)
+        if user['role']=='staff':
+            results.sort(key=lambda r: ({'Cao':0,'Trung bình':1,'Thấp':2}.get(r['risk_level'],3),-r['updated']))
+        return results
 
     def submit(self,pid,user,revision,ack):
         import workflow
-        import core
         with self.connection() as c:
             c.execute('BEGIN IMMEDIATE')
             row=self._get(c,pid,user)
@@ -192,14 +200,25 @@ class CaseStore:
                 raise CaseError('Cần hoàn thành các bước eKYC và đánh giá cảnh báo trước khi nộp.')
             if ack is not True:
                 raise CaseError('Hãy xác nhận đã đọc kết quả và cảnh báo.')
-            state['risk']=core.evaluate_rules(*state['ui_answers'])
+            assessment=state.get('risk_assessment') or {}
+            try:
+                checked=risk_rules.evaluate(assessment.get('answers'),assessment.get('essays'),assessment.get('version'))
+            except ValueError as exc:
+                raise CaseError('Cần hoàn thành bộ câu hỏi theo hoàn cảnh hiện tại trước khi nộp.') from exc
+            if checked != state['risk']:
+                raise CaseError('Kết quả cảnh báo đã thay đổi. Hãy tính lại và đọc cảnh báo mới.',409)
+            acknowledged=time.time()
+            acknowledgement={'at':acknowledged,'actor_id':user['id'],'action':'submit',
+                'rules_version':checked['rules_version'],'level':checked['level'],
+                'text':checked['acknowledgement_text'],'guidance':checked['guidance']}
             fields=state['document']['fields']
             number=str(fields.get('Số định danh',''))
             snapshot={'identity':{'name':fields.get('Họ và tên'), 'date_of_birth':fields.get('Ngày sinh'),
                                   'masked_id':'•'*max(0,len(number)-4)+number[-4:]},
-                      'answers':state['ui_answers'], 'analysis':workflow.public_report(state)}
+                      'answers':state['ui_answers'], 'assessment':assessment,
+                      'acknowledgement':acknowledgement,'analysis':workflow.public_report(state)}
             version=row['version']+1
-            c.execute('INSERT INTO versions VALUES(?,?,?,?,?)',(pid,version,encode(snapshot),state['risk']['guidance'],time.time()))
+            c.execute('INSERT INTO versions VALUES(?,?,?,?,?)',(pid,version,encode(snapshot),state['risk']['guidance'],acknowledged))
             c.execute("UPDATE profiles SET status='submitted',version=?,revision=revision+1,updated=? WHERE id=?",(version,time.time(),pid))
             self.event(c,pid,user,'submitted',f'Khách đã đọc cảnh báo và gửi phiên bản {version}.')
             self.notify(c,user['id'],pid,'Đã gửi hồ sơ. Đang chờ nhân viên xem xét.')
@@ -208,7 +227,7 @@ class CaseStore:
             for r in staff:
                 self.notify(c,r['id'],pid,'Có hồ sơ cần tiếp nhận hoặc xem xét lại.')
 
-    def transition(self,pid,user,revision,action,note=''):
+    def transition(self,pid,user,revision,action,note='',ack=False):
         note=note.strip()
         if len(note)>2000:
             raise CaseError('Nội dung tối đa 2.000 ký tự.')
@@ -233,6 +252,16 @@ class CaseStore:
                     raise CaseError('Thao tác không hợp lệ.')
             if row['revision']!=revision:
                 raise CaseError('Hồ sơ đã được cập nhật. Vui lòng tải lại.',409)
+            if action=='withdraw':
+                state=json.loads(row['state_json'])
+                risk=state.get('risk') or {}
+                if risk.get('rules_version')==risk_rules.VERSION and risk.get('level')=='Cao':
+                    if ack is not True:
+                        raise CaseError('Hãy xác nhận đã đọc cảnh báo trước khi hủy yêu cầu.')
+                    state['acknowledgement']={'at':time.time(),'actor_id':user['id'],
+                        'action':'withdraw','rules_version':risk['rules_version'],
+                        'level':risk['level'],'text':risk['acknowledgement_text'],'guidance':risk['guidance']}
+                    c.execute('UPDATE profiles SET state_json=? WHERE id=?',(encode(state),pid))
             c.execute('UPDATE profiles SET status=?,assigned_id=?,result=?,revision=revision+1,updated=? WHERE id=?',
                       (target,user['id'] if action=='receive' else row['assigned_id'],note if action=='close' else row['result'],time.time(),pid))
             text=note or STATUSES[target]
@@ -248,6 +277,7 @@ class CaseStore:
             row['events']=[dict(r) for r in c.execute('SELECT kind,note,created FROM events WHERE profile_id=? ORDER BY created',(pid,))]
             v=c.execute('SELECT snapshot FROM versions WHERE profile_id=? AND version=?',(pid,row['version'])).fetchone()
             row['snapshot']=json.loads(v['snapshot']) if v else None
+        row['acknowledgement']=state.get('acknowledgement') or (row['snapshot'] or {}).get('acknowledgement')
         if user['role']=='customer':
             import workflow
             fields=(state.get('document') or {}).get('fields',{}).copy()
@@ -258,6 +288,8 @@ class CaseStore:
                           'document_status':(state.get('document') or {}).get('status'),
                           'document_errors':(state.get('document') or {}).get('validation_errors',[]),
                           'answers':state.get('ui_answers',[])}
+            row['draft']['assessment']=state.get('risk_assessment')
+            row['draft']['questionnaire_outdated']=bool(state.get('risk') and (state['risk'].get('rules_version')!=risk_rules.VERSION))
             row['draft']['analysis']=workflow.public_report(state)
         return row
 

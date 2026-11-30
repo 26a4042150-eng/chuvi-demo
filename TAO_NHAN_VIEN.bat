@@ -2,6 +2,11 @@
 chcp 65001 >nul
 set "PYTHONUTF8=1"
 cd /d "%~dp0"
+if exist .venv\runtime\python.exe (
+  .venv\runtime\python.exe portal.py --create-staff nhanvien
+  pause
+  exit /b
+)
 echo Tao tai khoan nhan vien co ten dang nhap: nhanvien
 echo Tu nhap mat khau rieng. Khong can gui mat khau qua chat.
 if exist "%~dp0..\..\work\chuvi-venv\Scripts\python.exe" (
