@@ -215,11 +215,14 @@ def inspect_document_auto(path, rotation=0, autocrop=True, thorough=False, side=
         score180=sum(float(r[2]) for r in probe_result[count:])
         upside=score180>score0+.1
     if upside:
-        height,width=gray.shape
         rgb=cv2.rotate(rgb,cv2.ROTATE_180)
         gray=cv2.rotate(gray,cv2.ROTATE_180)
-        boxes=[[width-x2,width-x1,height-y2,height-y1] for x1,x2,y1,y2 in boxes]
-        free=[[[width-x,height-y] for x,y in box] for box in free]
+        # Text detected upside down can have missing/merged boxes. Detect again
+        # on the corrected image instead of rotating those incomplete boxes.
+        horizontal,detected_free=reader.detect(gray,canvas_size=512,mag_ratio=1.,min_size=12,
+                                               text_threshold=.75,low_text=.4,link_threshold=.4,
+                                               width_ths=.7,add_margin=.08)
+        boxes,free=horizontal[0],detected_free[0]
         angle=(angle+180)%360
     if upside:
         images,_=get_image_list(boxes,free,gray,model_height=64)
@@ -251,18 +254,20 @@ def read_document(path):
     result=inspect_document(path)
     return result['fields'],result['rows']
 
-def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autocrop=True):
+def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autocrop=True,*,selfie_face=None):
     from deepface import DeepFace
     reference=(rgb_array(reference_path,1280) if reference_path else
                prepare_document(document_path,rotation,autocrop)[0])
-    selfie=rgb_array(selfie_path,1280)
     crops=[]
-    for rgb in (reference,selfie):
+    images=[reference] if selfie_face is not None else [reference,rgb_array(selfie_path,1280)]
+    for rgb in images:
         faces=DeepFace.extract_faces(img_path=rgb[:,:,::-1].copy(),detector_backend='opencv',
                                     enforce_detection=True,align=True,color_face='bgr',normalize_face=False)
         if len(faces)!=1:
             raise ValueError('Cần ảnh chỉ có một khuôn mặt rõ.')
         crops.append(faces[0]['face'])
+    if selfie_face is not None:
+        crops.append(selfie_face)
     # Detect/align just once; retain the single-face requirement.
     result=DeepFace.verify(img1_path=crops[0],img2_path=crops[1],model_name='Facenet512',
                            detector_backend='skip',enforce_detection=True,align=False,distance_metric='cosine')
@@ -271,7 +276,7 @@ def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autoc
             'reference':'Ảnh chân dung riêng do người dùng cung cấp' if reference_path else 'Khuôn mặt trên ảnh giấy tờ'}
 
 
-def inspect_portrait(path):
+def inspect_portrait(path,*,include_face=False):
     """Passive image PAD experiment, never proof of a live camera session."""
     start = perf_counter()
     from deepface import DeepFace
@@ -279,6 +284,7 @@ def inspect_portrait(path):
     faces = DeepFace.extract_faces(
         img_path=rgb[:, :, ::-1].copy(), detector_backend='opencv',
         enforce_detection=True, align=True, anti_spoofing=True,
+        color_face='bgr',normalize_face=False,
     )
     if len(faces) != 1:
         raise ValueError('Cần đúng một khuôn mặt trong ảnh chân dung.')
@@ -288,7 +294,17 @@ def inspect_portrait(path):
     score = float(face['antispoof_score'])
     if not np.isfinite(score):
         raise ValueError('Điểm mô hình không hợp lệ.')
-    return {'face_count': 1, 'pad_signal': bool(face['is_real']),
+    result={'face_count': 1, 'pad_signal': bool(face['is_real']),
             'model_score': score, 'model': 'MiniFASNet / DeepFace',
             'seconds': round(perf_counter() - start, 2),
             'live_capture_verified': False}
+    if include_face:
+        result['_face_crop']=face['face']
+    return result
+
+
+def warmup_identity():
+    """Warm model weights/inference with public fixtures, never user images."""
+    folder=Path(__file__).resolve().parent/'samples'
+    portrait=inspect_portrait(folder/'selfie_mau.png',include_face=True)
+    compare_faces(folder/'front_ekyc_demo.png',folder/'selfie_mau.png',selfie_face=portrait['_face_crop'])

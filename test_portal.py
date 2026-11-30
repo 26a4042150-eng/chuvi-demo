@@ -56,13 +56,133 @@ class TestPortal(unittest.TestCase):
                 files={'front':('front.png',self.image('white'),'image/png'),'back':('back.png',self.image('gray'),'image/png')})
         self.assertEqual(r.status_code,200,r.text)
         self.assertEqual(r.json()['draft']['step'],2)
-        self.assertNotIn(FIELDS['Số định danh'],r.text)
+        self.assertEqual(r.json()['draft']['fields']['Số định danh'],FIELDS['Số định danh'])
         self.assertEqual(self.cmd(self.a,pid,'review',agreed=True).status_code,200)
         with patch('workflow.inspect_portrait',return_value=PORTRAIT),patch('workflow.compare_faces',return_value={**face_similarity(.1),'seconds':.1}):
             r=self.a.post(f'/api/profiles/{pid}/images/portrait',data={'revision':3},files={'selfie':('face.png',self.image('black'),'image/png')})
         self.assertEqual(r.status_code,200,r.text)
+        self.assertEqual(r.json()['draft']['step'],3)
+        self.assertEqual(self.cmd(self.a,pid,'continue_risk').status_code,200)
+        self.assertEqual(self.cmd(self.a,pid,'read_safety_notice',agreed=True).status_code,200)
         self.assertEqual(self.cmd(self.a,pid,'risk',answers=['Không']*7).status_code,200)
         return pid
+
+    def test_safety_notice_required_persistent_and_saved_in_snapshot(self):
+        pid=self.complete()
+        actor=self.actor(self.a)
+        row=self.store.get(pid,actor)
+        state=json.loads(row['state_json']);state.pop('safety_notice_ack')
+        self.store.save_state(pid,actor,row['revision'],state)
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,400)
+        self.cmd(self.a,pid,'back',step=4)
+        self.assertEqual(self.cmd(self.a,pid,'risk',answers=['Không']*7).status_code,400)
+        self.assertEqual(self.cmd(self.a,pid,'read_safety_notice',agreed=False).status_code,400)
+        self.assertEqual(self.cmd(self.b,pid,'read_safety_notice',agreed=True).status_code,404)
+        self.assertFalse(self.a.get('/api/profiles/'+pid).json()['draft']['safety_notice_read'])
+        self.assertEqual(self.cmd(self.a,pid,'read_safety_notice',agreed=True).status_code,200)
+        self.assertTrue(self.a.get('/api/profiles/'+pid).json()['draft']['safety_notice_read'])
+        ack=json.loads(self.store.get(pid,actor)['state_json'])['safety_notice_ack']
+        self.assertEqual(ack['actor_id'],actor['id']);self.assertEqual(len(ack['items']),4)
+        self.cmd(self.a,pid,'read_safety_notice',agreed=True)
+        self.assertEqual(json.loads(self.store.get(pid,actor)['state_json'])['safety_notice_ack'],ack)
+        self.assertEqual(self.cmd(self.a,pid,'risk',answers=['Không']*7).status_code,200)
+        submitted=self.cmd(self.a,pid,'submit',agreed=True)
+        self.assertEqual(submitted.status_code,200,submitted.text)
+        self.assertEqual(submitted.json()['snapshot']['safety_notice_ack'],ack)
+
+    def test_portrait_outcomes_explain_errors_mismatch_and_transition(self):
+        pid=self.complete()
+        cases=[
+            ('portrait_error',RuntimeError('private/model/path'),None,'error',3),
+            ('missing_face',ValueError('private/image/path'),None,'error',3),
+            ('document_face_error',None,ValueError('private/document/path'),'error',3),
+            ('at_threshold',None,face_similarity(.4),'no_match',3),
+            ('matched',None,face_similarity(.1),'passed',3),
+        ]
+        for name,portrait_error,matching,status,step in cases:
+            with self.subTest(name=name):
+                self.assertEqual(self.cmd(self.a,pid,'back',step=3).status_code,200)
+                revision=self.a.get('/api/profiles/'+pid).json()['revision']
+                with patch('workflow.inspect_portrait',return_value=PORTRAIT,side_effect=portrait_error),patch('workflow.compare_faces',return_value=matching,side_effect=matching if isinstance(matching,Exception) else None):
+                    response=self.a.post(f'/api/profiles/{pid}/images/portrait',data={'revision':revision},files={'selfie':('selfie.png',self.image('black'),'image/png')})
+                self.assertEqual(response.status_code,200,response.text)
+                draft=response.json()['draft']
+                self.assertEqual(draft['step'],step)
+                self.assertEqual(draft['identity_result']['status'],status)
+                self.assertNotIn('private/',response.text)
+                self.assertEqual(self.a.get('/api/profiles/'+pid).json()['draft']['identity_result'],draft['identity_result'])
+                if status!='passed':
+                    self.assertEqual(self.cmd(self.a,pid,'continue_risk').status_code,400)
+                    self.assertEqual(self.cmd(self.a,pid,'risk',answers=['Không']*7).status_code,400)
+                else:
+                    self.assertEqual(self.cmd(self.a,pid,'continue_risk').json()['draft']['step'],4)
+
+    def test_detected_selfie_is_reused_only_within_upload(self):
+        pid=self.complete()
+        revision=self.a.get('/api/profiles/'+pid).json()['revision']
+        crop=object()  # Deliberately not JSON serializable: must never enter stored state.
+        with patch('workflow.inspect_portrait',return_value={**PORTRAIT,'_face_crop':crop}) as inspect,patch('workflow.compare_faces',return_value=face_similarity(.1)) as compare:
+            response=self.a.post(f'/api/profiles/{pid}/images/portrait',data={'revision':revision},files={'selfie':('selfie.png',self.image('black'),'image/png')})
+        self.assertEqual(response.status_code,200,response.text)
+        self.assertEqual(inspect.call_args.kwargs,{'include_face':True})
+        self.assertIs(compare.call_args.kwargs['selfie_face'],crop)
+        self.assertNotIn('_face_crop',self.store.get(pid,self.actor(self.a))['state_json'])
+        self.assertEqual(response.json()['draft']['step'],3)
+
+    def test_document_previews_full_id_marks_and_access_control(self):
+        import numpy as np
+        pid=self.new()
+        self.cmd(self.a,pid,'consent',agreed=True)
+        front={**OCR,'preview':np.full((300,480,3),210,dtype=np.uint8)}
+        back={**BACK,'preview':np.full((300,480,3),160,dtype=np.uint8),'rows':[['Đặc điểm nhận dạng: Nốt ruồi trên má trái',.95],['Ngày cấp: 01/01/2025',.95]]}
+        with patch('workflow.inspect_document',side_effect=[front,back]):
+            response=self.a.post(f'/api/profiles/{pid}/images/documents',data={'revision':1},files={
+                'front':('front.png',self.image('white'),'image/png'),'back':('back.png',self.image('gray'),'image/png')})
+        self.assertEqual(response.status_code,200,response.text)
+        draft=response.json()['draft']
+        self.assertEqual(draft['fields']['Số định danh'],FIELDS['Số định danh'])
+        self.assertEqual(draft['fields']['Đặc điểm nhận dạng'],'Nốt ruồi trên má trái')
+        self.assertNotIn(self.tmp.name,response.text)
+        from fastapi.testclient import TestClient
+        with TestClient(self.app) as guest:
+            for side,url in draft['document_previews'].items():
+                preview=self.a.get(url)
+                self.assertEqual(preview.status_code,200)
+                self.assertEqual(preview.headers['cache-control'],'no-store')
+                self.assertEqual(Image.open(io.BytesIO(preview.content)).size,(480,300))
+                self.assertEqual(self.b.get(url).status_code,404)
+                self.assertEqual(self.staff.get(url).status_code,404)
+                self.assertEqual(guest.get(url).status_code,401)
+        self.assertEqual(self.a.get(f'/api/profiles/{pid}/document-preview/other').status_code,404)
+        revision=response.json()['revision']
+        with patch('workflow.inspect_document',side_effect=[OCR,BACK]):
+            response=self.a.post(f'/api/profiles/{pid}/images/documents',data={'revision':revision},files={
+                'front':('front.png',self.image('blue'),'image/png'),'back':('back.png',self.image('green'),'image/png')})
+        self.assertEqual(response.json()['draft']['fields']['Đặc điểm nhận dạng'],'Không có')
+        self.assertEqual(self.a.get(response.json()['draft']['document_previews']['front']).status_code,200)
+
+    def test_local_camera_skip_is_not_biometric_pass_or_submission(self):
+        pid=self.complete()
+        actor=self.actor(self.a)
+        row=self.store.get(pid,actor)
+        state=json.loads(row['state_json'])
+        state.update(step=3,unlocked_step=3,portrait=None,matching=None,risk=None)
+        self.store.save_state(pid,actor,row['revision'],state)
+        self.assertEqual(self.cmd(self.a,pid,'continue_risk').status_code,400)
+        row=self.store.get(pid,actor)
+        self.assertEqual(self.a.post(f'/api/profiles/{pid}/action',json={'action':'continue_risk','revision':row['revision'],'camera_test_skip':True}).status_code,422)
+        state['camera_test_skip']=True
+        self.store.save_state(pid,actor,row['revision'],state)
+        self.assertEqual(self.cmd(self.a,pid,'continue_risk').json()['draft']['step'],4)
+        result=self.cmd(self.a,pid,'risk',answers=['Không']*7)
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertTrue(result.json()['draft']['analysis']['camera_skipped_for_test'])
+        self.assertIsNone(result.json()['draft']['analysis']['checks']['face_matched'])
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,400)
+        revision=self.store.get(pid,actor)['revision']
+        with patch('workflow.inspect_portrait',side_effect=RuntimeError('test')):
+            result=self.a.post(f'/api/profiles/{pid}/images/portrait',data={'revision':revision},files={'selfie':('selfie.png',self.image('black'),'image/png')})
+        self.assertFalse(result.json()['draft']['camera_test_skip'])
 
     def submitted(self):
         pid=self.complete()
@@ -304,5 +424,114 @@ class TestPortal(unittest.TestCase):
         low=self.submitted()
         queue=self.staff.get('/api/profiles').json()['profiles']
         self.assertEqual([r['id'] for r in queue],[high,low])
+
+    def test_new_profile_visible_only_after_explicit_save_or_submit(self):
+        pid=self.new()
+        self.cmd(self.a,pid,'consent',agreed=True)
+        self.assertEqual(self.a.get('/api/profiles').json()['profiles'],[])
+        self.assertEqual(self.cmd(self.a,pid,'save_draft').status_code,200)
+        restarted=CaseStore(self.store.path)
+        self.assertEqual([r['id'] for r in restarted.list_profiles(self.actor(self.a))],[pid])
+        submitted=self.submitted()
+        self.assertIn(submitted,[r['id'] for r in self.a.get('/api/profiles').json()['profiles']])
+
+    def test_existing_database_drafts_remain_visible_after_migration(self):
+        pid=self.new()
+        with self.store.connection() as c:
+            c.execute('ALTER TABLE profiles DROP COLUMN draft_saved')
+        upgraded=CaseStore(self.store.path)
+        self.assertEqual([r['id'] for r in upgraded.list_profiles(self.actor(self.a))],[pid])
+
+    def test_discard_draft_checks_ownership_revision_and_removes_assets(self):
+        pid=self.complete()
+        self.cmd(self.a,pid,'save_draft')
+        with self.store.connection() as c:
+            files=[Path(self.tmp.name)/'uploads'/r['filename'] for r in c.execute('SELECT filename FROM assets WHERE profile_id=?',(pid,))]
+        self.assertTrue(files and all(p.exists() for p in files))
+        self.assertEqual(self.cmd(self.b,pid,'discard_draft').status_code,404)
+        self.assertEqual(self.cmd(self.staff,pid,'discard_draft').status_code,404)
+        stale=self.a.post(f'/api/profiles/{pid}/action',json={'action':'discard_draft','revision':0})
+        self.assertEqual(stale.status_code,409)
+        self.assertEqual(self.cmd(self.a,pid,'discard_draft').status_code,200)
+        self.assertTrue(all(not p.exists() for p in files))
+        self.assertEqual(self.a.get('/api/profiles/'+pid).status_code,404)
+        self.assertEqual(self.a.get('/api/profiles').json()['profiles'],[])
+        with self.store.connection() as c:
+            for table in ('events','assets','notifications'):
+                self.assertEqual(c.execute(f'SELECT COUNT(*) FROM {table} WHERE profile_id=?',(pid,)).fetchone()[0],0)
+
+    def test_draft_delete_cannot_remove_submitted_history(self):
+        pid=self.submitted()
+        self.assertEqual(self.cmd(self.a,pid,'discard_draft').status_code,403)
+        self.cmd(self.staff,pid,'receive')
+        self.cmd(self.staff,pid,'request_info',note='Bổ sung.')
+        self.assertEqual(self.cmd(self.a,pid,'discard_draft').status_code,409)
+        self.assertEqual(self.cmd(self.a,pid,'save_draft').status_code,409)
+        self.assertIsNotNone(self.a.get('/api/profiles/'+pid).json()['snapshot'])
+
+    def test_save_partial_questionnaire_does_not_approve_old_risk(self):
+        pid=self.complete()
+        self.cmd(self.a,pid,'back',step=4)
+        answers=['Có']+['']*6
+        result=self.cmd(self.a,pid,'save_draft',answers=answers,essays={'T2':'Đang tìm việc'})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(result.json()['draft']['pending_assessment']['answers'],answers)
+        self.assertIsNone(result.json()['draft']['risk'])
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,400)
+        self.assertEqual(self.cmd(self.a,pid,'back',step=5).status_code,400)
+        self.assertEqual(self.cmd(self.a,pid,'save_draft',answers=['invalid']*7).status_code,400)
+        finished=self.cmd(self.a,pid,'risk',answers=['Không']*7)
+        self.assertIsNone(finished.json()['draft']['pending_assessment'])
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,200)
+
+    def bulk_delete(self,client,pids):
+        selection=[{'id':pid,'revision':self.a.get('/api/profiles/'+pid).json()['revision']} for pid in pids]
+        return client.post('/api/profiles/delete',json={'profiles':selection})
+
+    def test_bulk_delete_all_states_removes_history_assets_and_staff_queue(self):
+        draft=self.complete();self.cmd(self.a,draft,'save_draft')
+        submitted=self.submitted()
+        review=self.submitted();self.cmd(self.staff,review,'receive')
+        needs=self.submitted();self.cmd(self.staff,needs,'receive');self.cmd(self.staff,needs,'request_info',note='Bổ sung.')
+        closed=self.submitted();self.cmd(self.staff,closed,'receive');self.cmd(self.staff,closed,'close',note='Đã xem xét.')
+        withdrawn=self.submitted();self.cmd(self.a,withdrawn,'withdraw',agreed=True)
+        ids=[draft,submitted,review,needs,closed,withdrawn]
+        with self.store.connection() as c:
+            assets=[Path(self.tmp.name)/'uploads'/r['filename'] for r in c.execute('SELECT filename FROM assets')]
+        other=self.b.post('/api/profiles').json()['id'];self.cmd(self.b,other,'save_draft')
+        result=self.bulk_delete(self.a,ids)
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(result.json()['deleted'],ids)
+        self.assertTrue(assets and all(not f.exists() for f in assets))
+        self.assertEqual(self.a.get('/api/profiles').json()['profiles'],[])
+        self.assertEqual(self.staff.get('/api/profiles').json()['profiles'],[])
+        self.assertEqual(self.b.get('/api/profiles').json()['profiles'][0]['id'],other)
+        for pid in ids:self.assertEqual(self.a.get('/api/profiles/'+pid).status_code,404)
+        with self.store.connection() as c:
+            for table in ('versions','assets','notifications'):
+                self.assertEqual(c.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0],0)
+            self.assertEqual(c.execute('SELECT COUNT(*) FROM events WHERE profile_id!=?',(other,)).fetchone()[0],0)
+
+    def test_bulk_delete_rejects_mixed_ownership_and_staff_atomically(self):
+        own=self.new();foreign=self.b.post('/api/profiles').json()['id']
+        selection=[{'id':own,'revision':0},{'id':foreign,'revision':0}]
+        response=self.a.post('/api/profiles/delete',json={'profiles':selection})
+        self.assertEqual(response.status_code,404)
+        self.assertEqual(self.a.get('/api/profiles/'+own).status_code,200)
+        self.assertEqual(self.b.get('/api/profiles/'+foreign).status_code,200)
+        self.assertEqual(self.bulk_delete(self.staff,[own]).status_code,403)
+
+    def test_bulk_delete_stale_revision_and_invalid_selection_leave_everything(self):
+        first=self.new();second=self.new()
+        self.cmd(self.a,second,'consent',agreed=True)
+        stale=[{'id':first,'revision':0},{'id':second,'revision':0}]
+        self.assertEqual(self.a.post('/api/profiles/delete',json={'profiles':stale}).status_code,409)
+        for pid in (first,second):self.assertEqual(self.a.get('/api/profiles/'+pid).status_code,200)
+        one={'id':first,'revision':0}
+        self.assertEqual(self.a.post('/api/profiles/delete',json={'profiles':[one,one]}).status_code,400)
+        self.assertEqual(self.a.post('/api/profiles/delete',json={'profiles':[]}).status_code,422)
+        self.assertEqual(self.a.post('/api/profiles/delete',json={'profiles':[one]*101}).status_code,422)
+        self.assertEqual(self.a.post('/api/profiles/delete',json={'profiles':[one]},headers={'X-CSRF-Token':'wrong'}).status_code,403)
+        self.assertEqual(self.a.get('/api/profiles/'+first).status_code,200)
 
 if __name__=='__main__':unittest.main()

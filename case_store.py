@@ -57,6 +57,9 @@ class CaseStore:
             CREATE INDEX IF NOT EXISTS profile_owner ON profiles(owner_id);
             CREATE INDEX IF NOT EXISTS notification_user ON notifications(user_id,created);
             ''')
+            # Existing drafts stay visible; new editing sessions require explicit save.
+            if 'draft_saved' not in {r['name'] for r in c.execute('PRAGMA table_info(profiles)')}:
+                c.execute('ALTER TABLE profiles ADD COLUMN draft_saved INTEGER NOT NULL DEFAULT 1')
 
     @contextmanager
     def connection(self):
@@ -148,10 +151,67 @@ class CaseStore:
             raise CaseError('Chức năng dành cho khách hàng.',403)
         pid=uuid.uuid4().hex
         with self.connection() as c:
-            c.execute('INSERT INTO profiles(id,owner_id,state_json,created,updated) VALUES(?,?,?,?,?)',
+            c.execute('INSERT INTO profiles(id,owner_id,state_json,created,updated,draft_saved) VALUES(?,?,?,?,?,0)',
                       (pid,user['id'],encode(workflow.fresh_session()),time.time(),time.time()))
             self.event(c,pid,user,'draft','Tạo hồ sơ nháp.')
         return pid
+
+    def save_draft(self,pid,user,revision,answers=None,essays=None):
+        with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
+            row=self._get(c,pid,user,True)
+            if row['status']!='draft' or row['version']!=0:
+                raise CaseError('Chỉ lưu nháp hồ sơ chưa nộp.',409)
+            if row['revision']!=revision:
+                raise CaseError('Hồ sơ đã thay đổi ở nơi khác. Hãy tải lại trước khi lưu.',409)
+            state=json.loads(row['state_json'])
+            if answers:
+                if state.get('step')!=4 or len(answers)!=7 or any(a not in ('','Có','Không') for a in answers):
+                    raise CaseError('Câu trả lời nháp không hợp lệ.')
+                essays=essays or {}
+                if set(essays)-{e['id'] for e in risk_rules.ESSAYS} or any(not isinstance(v,str) or len(v)>500 for v in essays.values()):
+                    raise CaseError('Nội dung tự luận nháp không hợp lệ.')
+                state['pending_assessment']={'version':risk_rules.VERSION,'answers':answers,'essays':essays}
+                state['risk']=None
+                state.pop('acknowledgement',None)
+                state['unlocked_step']=min(state.get('unlocked_step',4),4)
+            c.execute('UPDATE profiles SET draft_saved=1,state_json=?,revision=revision+1,updated=? WHERE id=?',
+                      (encode(state),time.time(),pid))
+
+    def discard_draft(self,pid,user,revision):
+        with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
+            row=self._get(c,pid,user,True)
+            if row['status']!='draft' or row['version']!=0:
+                raise CaseError('Không được xóa hồ sơ đã nộp. Hãy dùng chức năng rút yêu cầu.',409)
+            if row['revision']!=revision:
+                raise CaseError('Hồ sơ đã thay đổi ở nơi khác. Hãy tải lại trước khi hủy.',409)
+            files=[r['filename'] for r in c.execute('SELECT filename FROM assets WHERE profile_id=?',(pid,))]
+            for table in ('assets','notifications','events'):
+                c.execute(f'DELETE FROM {table} WHERE profile_id=?',(pid,))
+            c.execute('DELETE FROM profiles WHERE id=?',(pid,))
+            return files
+
+    def delete_profiles(self,user,items):
+        if user['role']!='customer':
+            raise CaseError('Chỉ khách hàng được xóa hồ sơ của mình.',403)
+        ids=[item['id'] for item in items]
+        if not ids or len(ids)>100 or len(set(ids))!=len(ids):
+            raise CaseError('Chọn từ 1 đến 100 hồ sơ khác nhau.')
+        with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
+            # Validate the entire selection before deleting anything.
+            for item in items:
+                row=self._get(c,item['id'],user)
+                if row['revision']!=item['revision']:
+                    raise CaseError('Có hồ sơ đã thay đổi. Đóng hộp thoại và chọn lại hồ sơ trước khi xóa.',409)
+            files=[]
+            for pid in ids:
+                files.extend(r['filename'] for r in c.execute('SELECT filename FROM assets WHERE profile_id=?',(pid,)))
+                for table in ('assets','notifications','events','versions'):
+                    c.execute(f'DELETE FROM {table} WHERE profile_id=?',(pid,))
+                c.execute('DELETE FROM profiles WHERE id=?',(pid,))
+        return files
 
     def save_state(self,pid,user,revision,state):
         with self.connection() as c:
@@ -165,7 +225,7 @@ class CaseStore:
     def list_profiles(self,user):
         with self.connection() as c:
             if user['role']=='customer':
-                rows=c.execute('SELECT id,status,revision,version,updated,state_json FROM profiles WHERE owner_id=? ORDER BY updated DESC',(user['id'],)).fetchall()
+                rows=c.execute("SELECT id,status,revision,version,updated,state_json FROM profiles WHERE owner_id=? AND (draft_saved=1 OR status!='draft') ORDER BY updated DESC",(user['id'],)).fetchall()
             else:
                 # Unassigned queue intentionally contains no identity or case answers.
                 rows=c.execute('''SELECT id,status,revision,version,updated,assigned_id,state_json FROM profiles
@@ -200,6 +260,8 @@ class CaseStore:
                 raise CaseError('Cần hoàn thành các bước eKYC và đánh giá cảnh báo trước khi nộp.')
             if ack is not True:
                 raise CaseError('Hãy xác nhận đã đọc kết quả và cảnh báo.')
+            if not workflow.has_read_safety_notice(state):
+                raise CaseError('Quay lại phần Cảnh báo để đọc và xác nhận các lưu ý an toàn trước khi gửi hồ sơ.')
             assessment=state.get('risk_assessment') or {}
             try:
                 checked=risk_rules.evaluate(assessment.get('answers'),assessment.get('essays'),assessment.get('version'))
@@ -214,9 +276,11 @@ class CaseStore:
             fields=state['document']['fields']
             number=str(fields.get('Số định danh',''))
             snapshot={'identity':{'name':fields.get('Họ và tên'), 'date_of_birth':fields.get('Ngày sinh'),
+                                  'id_number':number,'identifying_marks':(state['document'].get('back_fields') or {}).get('Đặc điểm nhận dạng') or 'Không có',
                                   'masked_id':'•'*max(0,len(number)-4)+number[-4:]},
                       'answers':state['ui_answers'], 'assessment':assessment,
-                      'acknowledgement':acknowledgement,'analysis':workflow.public_report(state)}
+                      'acknowledgement':acknowledgement,'safety_notice_ack':state['safety_notice_ack'],
+                      'analysis':workflow.public_report(state)}
             version=row['version']+1
             c.execute('INSERT INTO versions VALUES(?,?,?,?,?)',(pid,version,encode(snapshot),state['risk']['guidance'],acknowledged))
             c.execute("UPDATE profiles SET status='submitted',version=?,revision=revision+1,updated=? WHERE id=?",(version,time.time(),pid))
@@ -281,16 +345,22 @@ class CaseStore:
         if user['role']=='customer':
             import workflow
             fields=(state.get('document') or {}).get('fields',{}).copy()
-            number=str(fields.get('Số định danh',''))
-            fields['Số định danh']='•'*max(0,len(number)-4)+number[-4:]
+            document=state.get('document') or {}
+            fields['Đặc điểm nhận dạng']=(document.get('back_fields') or {}).get('Đặc điểm nhận dạng') or 'Không có'
             row['draft']={'step':state.get('step',0),'unlocked_step':state.get('unlocked_step',0),
                           'fields':fields,'risk':state.get('risk'),'matching':state.get('matching'),
                           'document_status':(state.get('document') or {}).get('status'),
                           'document_errors':(state.get('document') or {}).get('validation_errors',[]),
                           'answers':state.get('ui_answers',[])}
             row['draft']['assessment']=state.get('risk_assessment')
+            row['draft']['pending_assessment']=state.get('pending_assessment')
             row['draft']['questionnaire_outdated']=bool(state.get('risk') and (state['risk'].get('rules_version')!=risk_rules.VERSION))
             row['draft']['analysis']=workflow.public_report(state)
+            row['draft']['identity_result']=workflow.identity_feedback(state)
+            row['draft']['camera_test_skip']=state.get('camera_test_skip') is True
+            row['draft']['safety_notice_read']=workflow.has_read_safety_notice(state)
+            row['draft']['document_previews']={side:f'/api/profiles/{pid}/document-preview/{side}?revision={row["revision"]}'
+                                               for side in ('front','back') if document.get(side)}
         return row
 
     def notifications(self,user):

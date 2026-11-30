@@ -33,6 +33,8 @@ def require(state, condition, message):
 
 def invalidate(state, from_step):
     s = deepcopy(state or fresh_session())
+    if from_step<=3:
+        s.pop('camera_test_skip',None)
     s.pop('submission',None)
     s.pop('acknowledgement',None)
     for threshold, key, empty in [(1,'document',None),(2,'reviewed',False),
@@ -121,11 +123,14 @@ def confirm_review(state, agreed):
     s['reviewed']=True
     return visit(s,3)
 
-def process_portrait(state, selfie):
+def process_portrait(state, selfie, *, face_context=None):
     require(state,state.get('reviewed') and selfie,'Cần đối chiếu giấy tờ ở bước 3 và cung cấp ảnh chân dung.')
     s=invalidate(state,3)
     try:
-        result=inspect_portrait(selfie)
+        result=inspect_portrait(selfie,include_face=True) if face_context is not None else inspect_portrait(selfie)
+        crop=result.pop('_face_crop',None)
+        if face_context is not None and crop is not None:
+            face_context['selfie_face']=crop
         result.update({'status':'processed','path':str(selfie),'key':image_key(selfie)})
         s['portrait']=result
     except Exception as exc:
@@ -138,7 +143,7 @@ def open_matching(state):
     s=deepcopy(state)
     return visit(s,3)
 
-def process_matching(state):
+def process_matching(state, *, face_context=None):
     require(state,state.get('reviewed') and bool(state.get('portrait')),'Chưa hoàn thành các bước giấy tờ/chân dung.')
     s=deepcopy(state)
     s['matching']=None
@@ -154,7 +159,8 @@ def process_matching(state):
         if image_key(p['path'])!=p['key'] or image_key(d['front'])!=d['key'][0]:
             raise FlowError('Ảnh đã thay đổi. Chạy lại bước tương ứng.')
         start=perf_counter()
-        result=compare_faces(d['front'],p['path'],None,d['rotation'],d['autocrop'])
+        options={'selfie_face':face_context['selfie_face']} if face_context and 'selfie_face' in face_context else {}
+        result=compare_faces(d['front'],p['path'],None,d['rotation'],d['autocrop'],**options)
         result.update({'status':'processed','seconds':round(perf_counter()-start,2)})
         s['matching']=result
     except Exception as exc:
@@ -164,17 +170,50 @@ def process_matching(state):
     return s
 
 def process_identity(state,selfie):
-    """Single user action: inspect portrait, then match against the identity card."""
-    checked=process_portrait(state,selfie)
-    return process_matching(checked)
+    """Reuse the detected selfie face only within this request, never persist/cache it."""
+    context={}
+    checked=process_portrait(state,selfie,face_context=context)
+    return process_matching(checked,face_context=context)
 
 
 def matching_passes(result):
     return bool(result and result.get('status')=='processed' and result.get('matched') is True
                 and result.get('similarity_percent',0)>MATCH_PERCENT_THRESHOLD)
 
+def identity_feedback(state):
+    """Customer-safe outcome; never expose engine exceptions, paths or image data."""
+    matching=state.get('matching') or {}
+    portrait=state.get('portrait') or {}
+    if not matching and not portrait:
+        return None
+    if matching_passes(matching):
+        return {'status':'passed','title':'So khớp đạt điều kiện',
+                'message':f'Điểm tương đồng hiển thị: {display_face_score(matching.get("similarity_percent"))}%. '
+                'Chọn “Tiếp tục” để hoàn thiện hồ sơ.'}
+    if matching.get('status')=='processed':
+        return {'status':'no_match','title':'Khuôn mặt chưa khớp',
+                'message':f'Điểm tương đồng hiển thị: {display_face_score(matching.get("similarity_percent"))}%. '
+                f'Cần trên {DISPLAY_MATCH_THRESHOLD:g}% theo thang hiển thị để tiếp tục. '
+                'Hãy dùng ảnh giấy tờ của cùng người đang chụp, chụp rõ và chính diện rồi so khớp lại. '
+                'Ảnh căn cước mẫu có nhân vật minh họa không dùng để so khớp với khuôn mặt thật của bạn.'}
+    source=portrait if portrait.get('status')=='error' else matching
+    if source.get('error')=='ValueError':
+        message=('Không xác định được đúng một khuôn mặt phù hợp trong ảnh chân dung hoặc ảnh giấy tờ. '
+                 'Hãy kiểm tra ảnh mặt trước và chụp lại một người, đủ sáng, rõ mặt; ảnh minh họa có thể không nhận diện được.')
+    else:
+        message=('Công cụ kiểm tra chân dung hoặc so khớp gặp lỗi và chưa trả được kết quả. '
+                 'Hãy thử so khớp lại; nếu vẫn lỗi, cần kiểm tra mô hình trên máy chủ.')
+    return {'status':'error','title':'Chưa thể đối chiếu khuôn mặt','message':message}
+
+
+def questionnaire_access(state):
+    # Test-only flag is set locally by maintenance, never accepted by a public API.
+    return matching_passes(state.get('matching')) or bool(state.get('camera_test_skip') is True
+        and state.get('reviewed') and (state.get('document') or {}).get('status')=='complete')
+
+
 def open_risk(state):
-    require(state,matching_passes(state.get('matching')),'Điểm tương đồng phải trên 60% mới được tiếp tục. Hãy chụp lại ảnh rõ, chính diện rồi so khớp lại.')
+    require(state,questionnaire_access(state),'Điểm tương đồng phải trên 60% mới được tiếp tục. Hãy chụp lại ảnh rõ, chính diện rồi so khớp lại.')
     s=deepcopy(state)
     return visit(s,4)
 
@@ -188,16 +227,34 @@ def finish_risk(state,q1,q2,q3,q4,q5):
     return visit(s,5)
 
 
+def has_read_safety_notice(state):
+    from risk_rules import SAFETY_NOTICE
+    return (state.get('safety_notice_ack') or {}).get('version') == SAFETY_NOTICE['version']
+
+
+def acknowledge_safety_notice(state, agreed, actor_id):
+    from risk_rules import SAFETY_NOTICE
+    require(state, questionnaire_access(state), 'Cần hoàn tất bước đối chiếu trước khi tiếp tục.')
+    require(state, agreed is True, 'Vui lòng xác nhận đã đọc và hiểu các lưu ý an toàn.')
+    s=deepcopy(state)
+    if not has_read_safety_notice(s):
+        s['safety_notice_ack']={**deepcopy(SAFETY_NOTICE), 'actor_id':actor_id,
+                                'at':datetime.now(timezone.utc).isoformat()}
+    return visit(s,4)
+
+
 def finish_context_risk(state, answers, essays, version):
     from risk_rules import assessment
-    require(state, matching_passes(state.get('matching')),
+    require(state, questionnaire_access(state),
             'Chưa đạt điều kiện so khớp. Hãy thử lại bước chân dung.')
+    require(state, has_read_safety_notice(state), 'Vui lòng đọc và xác nhận các lưu ý an toàn trước khi trả lời câu hỏi.')
     s = deepcopy(state)
     try:
         s['risk'], s['risk_assessment'] = assessment(answers, essays, version)
     except ValueError as exc:
         raise FlowError(str(exc)) from exc
     s['ui_answers'] = list(answers)
+    s.pop('pending_assessment', None)
     s.pop('acknowledgement', None)
     return visit(s, 5)
 
@@ -225,6 +282,7 @@ def public_report(state):
         title='HOÀN THÀNH LUỒNG MINH HỌA — CHỜ XÁC MINH BỔ SUNG'
     return {'prototype':'ChủVí eKYC 2.0','time_utc':datetime.now(timezone.utc).isoformat(),
             'result':title,'bank_account_opened':False,'ekyc_approved':False,
+            'camera_skipped_for_test':s.get('camera_test_skip') is True,
             'checks':{'consent':bool(s.get('consent')),'ocr_complete':d.get('status')=='complete',
                       'back_received':bool(d.get('back')),'back_ocr_processed':bool(d.get('back_rows')),'information_reviewed':bool(s.get('reviewed')),
                       'document_authenticity':'not_integrated',

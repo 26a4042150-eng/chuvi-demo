@@ -1,0 +1,23 @@
+{
+  "generator": "Built-in image_gen",
+  "prompts": {
+    "front": "Use case: scientific-educational. Create ONE flat, straight-on, landscape Vietnamese identity-card software-test specimen image, large crisp black sans-serif Vietnamese text on plain ivory background, teal thin border, generous line spacing, no perspective, no glare. NOT a realistic official document: prominent dark red top and bottom banners reading 'MẪU KIỂM THỬ — KHÔNG CÓ GIÁ TRỊ', no official seals, no holograms, no chip, no QR, no barcode, no signature. All personal information fictional. This is a clearly marked classroom OCR fixture for a local app. Do not add other words or diagrams. FRONT SIDE. Top red banner then centered header 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', next line 'Độc lập - Tự do - Hạnh phúc', next title 'CĂN CƯỚC CÔNG DÂN — MẪU'. Small clearly illustrated fictional adult male avatar on left (not photo), all fields on right with each exact field below on its own line, text very sharp and large: 'Số định danh: 999123456789'; 'Họ và tên:'; 'NGUYỄN VĂN MẪU'; 'Ngày sinh: 01/01/2000'; 'Giới tính: Nam'; 'Quốc tịch: Việt Nam'. Bottom red specimen banner. Keep number unbroken and exact 12 digits. Ensure accents fully accurate.",
+    "back": "Use case: scientific-educational. Create ONE flat, straight-on, landscape Vietnamese identity-card software-test specimen image, large crisp black sans-serif Vietnamese text on plain ivory background, teal thin border, generous line spacing, no perspective, no glare. NOT a realistic official document: prominent dark red top and bottom banners reading 'MẪU KIỂM THỬ — KHÔNG CÓ GIÁ TRỊ', no official seals, no holograms, no chip, no QR, no barcode, no signature. All personal information fictional. This is a clearly marked classroom OCR fixture for a local app. Do not add other words or diagrams. BACK SIDE, no portrait. Top red banner then title 'CĂN CƯỚC CÔNG DÂN — MẶT SAU MẪU'. Large left-aligned exact lines: 'Số định danh: 999123456789'; 'Đặc điểm nhận dạng: Không có'; 'Ngày cấp: 01/01/2025'; 'Ngày hết hạn: 01/01/2030'; 'Nơi cư trú: Địa chỉ giả lập dùng kiểm thử'. Bottom red specimen banner. Keep number unbroken and exact 12 digits. Ensure accents fully accurate."
+  },
+  "files": {
+    "front": "cccd_kiem_thu_mat_truoc_v1.png",
+    "back": "cccd_kiem_thu_mat_sau_v1.png"
+  },
+  "verification": {
+    "date": "2026-11-30",
+    "mode": "Real OCR through portal API in isolated test database; no mocked engines",
+    "document_status": "complete",
+    "document_errors": [],
+    "upload_http": 200,
+    "review_http": 200,
+    "after_review_step": 3,
+    "ocr_seconds": 3.36,
+    "recognized_name": "NGUYÊN VĂN MẪU",
+    "note": "OCR missed the tilde in NGUYỄN. Specimen for step 2 only; illustrated avatar is not for matching a real person's selfie."
+  }
+}

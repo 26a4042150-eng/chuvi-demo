@@ -1,0 +1,27 @@
+{
+  "result": "PASS",
+  "ocr": "seeded test output for demo document",
+  "camera": "public NASA sample via virtual camera; no physical camera",
+  "face_models": "real MiniFASNet and Facenet512",
+  "seconds_including_model_load_and_request": 8.209,
+  "matching": {
+    "distance": 0.07814784113624096,
+    "library_distance_threshold": 0.3,
+    "matched": true,
+    "model": "Facenet512",
+    "reference": "Khuôn mặt trên ảnh giấy tờ",
+    "score_definition": "clip(100 * (1 - cosine_distance), 0, 100), rounded to 2 decimals; not a probability",
+    "seconds": 2.34,
+    "similarity_percent": 92.19,
+    "similarity_threshold": 60.0,
+    "status": "processed"
+  },
+  "step_after_matching": 3,
+  "step_after_user_click": 4,
+  "screenshots": [
+    "01_buoc_3.png",
+    "02_buoc_3_co_ket_qua.png",
+    "03_buoc_4.png"
+  ],
+  "javascript_errors": []
+}

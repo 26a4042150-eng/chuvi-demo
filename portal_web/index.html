@@ -4,8 +4,8 @@
 <main><section id="auth" class="auth"><div><p class="eyebrow">CHỦ ĐỘNG TỪ BƯỚC ĐẦU TIÊN</p><h1>Hồ sơ rõ ràng.<br>Hỗ trợ đúng lúc.</h1><p>Hoàn thiện thông tin, nhận cảnh báo và theo dõi phản hồi từ nhân viên trong cùng một nơi.</p><p class="muted">Bản thực hành. Không mở tài khoản ngân hàng thật và không thay thế xác minh của ngân hàng.</p></div><div class="card"><h2>Đăng nhập ChủVí</h2><form id="login"><label>Tên đăng nhập<input name="username" autocomplete="username" required maxlength="80"></label><label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label><button class="primary">Đăng nhập</button></form><details><summary>Chưa có tài khoản? Đăng ký khách hàng</summary><form id="register"><label>Tên hiển thị<input name="name" required maxlength="80" autocomplete="name"></label><label>Tên đăng nhập<input name="username" required minlength="3" maxlength="80" autocomplete="username"></label><label>Mật khẩu (ít nhất 6 ký tự)<input type="password" name="password" required minlength="6" maxlength="128" autocomplete="new-password"></label><button>Tạo tài khoản khách hàng</button></form></details><p class="muted">Nhân viên sử dụng tài khoản được cấp riêng.</p></div></section>
 <section id="workspace" hidden>
  <section id="list-view">
-  <div class="toolbar"><div><p class="eyebrow" id="role-label"></p><h1 id="page-title" tabindex="-1">Hồ sơ của tôi</h1></div><button id="new-profile" class="primary">＋ Tạo hồ sơ</button><button id="refresh">Làm mới</button></div>
-  <div class="layout"><section class="card"><h2 id="list-title">Danh sách hồ sơ</h2><div id="profiles"></div></section><aside class="card"><h2>Thông báo <span id="unread"></span></h2><p class="muted">Tự cập nhật mỗi 10 giây.</p><div id="notifications"></div></aside></div>
+  <div class="toolbar"><div><p class="eyebrow" id="role-label"></p><h1 id="page-title" tabindex="-1">Hồ sơ của tôi</h1></div><button id="new-profile" class="primary">＋ Tạo hồ sơ</button></div>
+  <div class="layout"><section class="card"><div class="list-heading"><h2 id="list-title">Danh sách hồ sơ</h2><div class="list-controls"><span id="selected-count" class="muted" aria-live="polite" hidden></span><button id="delete-selected" class="danger" hidden>Xóa</button><button id="select-profiles" aria-pressed="false" hidden>Chọn</button></div></div><div id="profiles"></div></section><aside class="card"><h2>Thông báo</h2><ul id="notifications" aria-label="Danh sách thông báo"></ul></aside></div>
  </section>
  <section id="profile-view" class="profile-view" hidden>
   <button id="back-to-list" class="back-link">← Hồ sơ của tôi</button>
@@ -13,4 +13,20 @@
   <div id="profile-loading" class="card" role="status" hidden>Đang tải hồ sơ…</div>
   <section id="detail" class="card" hidden></section>
  </section>
-</section></main><footer>ChủVí · Giữ quyền kiểm soát tài khoản của bạn. Không cung cấp mật khẩu hoặc OTP trong hồ sơ.</footer></body></html>
+</section></main>
+<dialog id="leave-draft" aria-labelledby="leave-title" aria-describedby="leave-description">
+ <h2 id="leave-title">Bạn muốn lưu nháp hồ sơ?</h2>
+ <p id="leave-description">Lưu nháp để tiếp tục lần sau. Hủy hồ sơ sẽ xóa bản nháp này cùng các ảnh đã tải lên.</p>
+ <p class="muted">Ảnh chưa bấm xử lý cần chọn lại khi mở nháp.</p>
+ <p id="leave-error" role="alert"></p>
+ <div class="actions"><button id="leave-stay" autofocus>Tiếp tục nhập</button><button id="leave-discard" class="danger">Hủy hồ sơ</button><button id="leave-save" class="primary">Lưu nháp</button></div>
+</dialog>
+<dialog id="delete-profiles-dialog" aria-labelledby="delete-profiles-title" aria-describedby="delete-profiles-description">
+ <h2 id="delete-profiles-title">Xóa hồ sơ đã chọn?</h2>
+ <p id="delete-profiles-description"></p>
+ <ul id="delete-profiles-list"></ul>
+ <p class="muted">Hồ sơ, ảnh đã tải lên, bản nộp và lịch sử liên quan sẽ bị xóa vĩnh viễn. Hồ sơ đang xử lý cũng sẽ được gỡ khỏi danh sách của nhân viên. Không thể hoàn tác.</p>
+ <p id="delete-profiles-error" role="alert"></p>
+ <div class="actions"><button id="delete-profiles-cancel" autofocus>Hủy</button><button id="delete-profiles-confirm" class="danger">Xóa hồ sơ</button></div>
+</dialog>
+<footer>ChủVí · Giữ quyền kiểm soát tài khoản của bạn. Không cung cấp mật khẩu hoặc OTP trong hồ sơ.</footer></body></html>

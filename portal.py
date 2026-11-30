@@ -34,6 +34,15 @@ class Command(BaseModel):
     essays: dict[str,str]=Field(default_factory=dict,max_length=4)
     step: int=Field(default=0,ge=0,le=5)
 
+class ProfileSelection(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    id: str=Field(pattern=r'^[a-f0-9]{32}$')
+    revision: int=Field(ge=0)
+
+class DeleteProfiles(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    profiles: list[ProfileSelection]=Field(min_length=1,max_length=100)
+
 def create_app(data_dir=None):
     folder=Path(data_dir or DATA).resolve()
     store=CaseStore(folder/'chuvi.sqlite3')
@@ -42,6 +51,15 @@ def create_app(data_dir=None):
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     app.state.store=store
     engine_lock=threading.RLock()
+    def warmup_identity():
+        import engines
+        try:
+            with engine_lock:
+                engines.warmup_identity()
+            print('Mô hình chân dung và so khớp đã sẵn sàng.',flush=True)
+        except Exception as exc:
+            print('Chưa nạp sẵn mô hình so khớp: '+type(exc).__name__+'. Sẽ thử lại khi xử lý ảnh.',flush=True)
+    app.state.warmup_identity=warmup_identity
     login_lock=threading.Lock()
     failures={}
 
@@ -131,6 +149,19 @@ def create_app(data_dir=None):
     def new_profile(request:Request):
         return {'id':store.create_profile(user(request))}
 
+    def remove_assets(files):
+        for filename in files:
+            path=(uploads/filename).resolve()
+            if path.is_relative_to(uploads.resolve()):
+                path.unlink(missing_ok=True)
+
+    @app.post('/api/profiles/delete')
+    def delete_profiles(body:DeleteProfiles,request:Request):
+        actor=user(request)
+        files=store.delete_profiles(actor,[p.model_dump() for p in body.profiles])
+        remove_assets(files)
+        return {'deleted':[p.id for p in body.profiles]}
+
     @app.get('/api/profiles/{pid}')
     def detail(pid:str,request:Request):
         return store.detail(pid,user(request))
@@ -138,7 +169,13 @@ def create_app(data_dir=None):
     @app.post('/api/profiles/{pid}/action')
     def command(pid:str,body:Command,request:Request):
         actor=user(request)
-        if body.action=='submit':
+        if body.action=='save_draft':
+            store.save_draft(pid,actor,body.revision,body.answers,body.essays)
+        elif body.action=='discard_draft':
+            files=store.discard_draft(pid,actor,body.revision)
+            remove_assets(files)
+            return {'discarded':True}
+        elif body.action=='submit':
             store.submit(pid,actor,body.revision,body.agreed)
         elif body.action in ('receive','request_info','close','withdraw'):
             store.transition(pid,actor,body.revision,body.action,body.note,body.agreed)
@@ -151,6 +188,10 @@ def create_app(data_dir=None):
                 state=flow.accept_consent(state,body.agreed)
             elif body.action=='review':
                 state=flow.confirm_review(state,body.agreed)
+            elif body.action=='continue_risk':
+                state=flow.open_risk(state)
+            elif body.action=='read_safety_notice':
+                state=flow.acknowledge_safety_notice(state,body.agreed,actor['id'])
             elif body.action=='risk':
                 state=flow.finish_context_risk(state,body.answers,body.essays,body.questionnaire_version)
             elif body.action=='back':
@@ -159,6 +200,38 @@ def create_app(data_dir=None):
                 raise CaseError('Thao tác không hợp lệ.')
             store.save_state(pid,actor,body.revision,state)
         return store.detail(pid,actor)
+
+    @app.get('/api/profiles/{pid}/document-preview/{side}')
+    def document_preview(pid:str,side:str,request:Request):
+        actor=user(request)
+        row=store.get(pid,actor)
+        if side not in ('front','back'):
+            raise CaseError('Không tìm thấy ảnh.',404)
+        document=json.loads(row['state_json']).get('document') or {}
+        stored=document.get(side+'_preview') or document.get(side)
+        if not stored:
+            raise CaseError('Không tìm thấy ảnh.',404)
+        path=Path(stored).resolve()
+        if path.parent!=uploads.resolve() or not path.is_file():
+            raise CaseError('Không tìm thấy ảnh.',404)
+        with store.connection() as c:
+            if not c.execute('SELECT 1 FROM assets WHERE profile_id=? AND filename=?',(pid,path.name)).fetchone():
+                raise CaseError('Không tìm thấy ảnh.',404)
+        return FileResponse(path,media_type='image/jpeg')
+
+    def save_document_preview(rgb,pid,actor):
+        from PIL import Image
+        key=secrets.token_hex(24)+'.jpg'
+        path=uploads/key
+        Image.fromarray(rgb).convert('RGB').save(path,quality=94)
+        try:
+            with store.connection() as c:
+                store._get(c,pid,actor,True)
+                c.execute('INSERT INTO assets VALUES(?,?,?,?)',(key,pid,key,time.time()))
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
+        return str(path)
 
     async def save_upload(upload,pid,actor):
         from PIL import Image, ImageOps, UnidentifiedImageError
@@ -215,7 +288,10 @@ def create_app(data_dir=None):
             back=await save_upload(form.get('back'),pid,actor)
             def process():
                 with engine_lock:
-                    result,_=flow.process_documents(state,front,back)
+                    result,previews=flow.process_documents(state,front,back)
+                    for side,preview in zip(('front','back'),previews or []):
+                        if preview[0] is not None:
+                            result['document'][side+'_preview']=save_document_preview(preview[0],pid,actor)
                     if result['document']['status']=='complete':
                         result=flow.open_review(result)
                     return result
@@ -225,8 +301,6 @@ def create_app(data_dir=None):
             def process():
                 with engine_lock:
                     result=flow.process_identity(state,selfie)
-                    if flow.matching_passes(result.get('matching')):
-                        result=flow.open_risk(result)
                     return result
         else:
             raise CaseError('Bước xử lý không hợp lệ.')
@@ -312,7 +386,9 @@ def main():
                     time.sleep(.5)
         threading.Thread(target=open_when_ready,daemon=True).start()
     print(f'Mở ChủVí tại http://127.0.0.1:{args.port}',flush=True)
-    uvicorn.run(create_app(),host='127.0.0.1',port=args.port)
+    app=create_app()
+    threading.Thread(target=app.state.warmup_identity,name='identity-warmup',daemon=True).start()
+    uvicorn.run(app,host='127.0.0.1',port=args.port)
 
 if __name__=='__main__':
     main()

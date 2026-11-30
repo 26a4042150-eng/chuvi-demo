@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "ocr": "real models on padded/rotated marked samples",
+  "biometrics": "mocked only to reach questionnaire",
+  "checks": [
+    "empty login/consent/files/risk/ack focus and red feedback",
+    "selected previews",
+    "normalized previews and reload",
+    "full ID",
+    "marks default",
+    "new files invalidate review",
+    "mobile layout",
+    "submit"
+  ],
+  "javascript_errors": []
+}

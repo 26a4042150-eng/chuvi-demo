@@ -1,5 +1,103 @@
 # Kiểm thử ChủVí
 
+## Lưu ý an toàn và giao diện cảnh báo — 30/11/2026
+
+- Bổ sung bốn lưu ý trước bộ câu hỏi; phải xác nhận đã đọc mới được tiếp tục. Kiểm tra cả ở giao diện và API; lưu phiên bản nội dung, người xác nhận và thời điểm vào hồ sơ/bản nộp. Không tự xác nhận cho hồ sơ cũ.
+- Bộ bảy câu hỏi dùng lựa chọn Không/Có, tiến độ trả lời, lỗi tại câu bị bỏ sót và điều hướng bàn phím. Giữ nguyên quy tắc chấm điểm và 128 tổ hợp của `ChuVi-context-1.0`; câu chữ rút gọn chỉ thuộc lớp hiển thị. Kết quả chia rõ mức cảnh báo, dấu hiệu, khuyến nghị và chi tiết mở rộng.
+- `tools/check_portal_ui.py`: đạt trên máy tính/điện thoại, gồm chặn khi chưa xác nhận, báo đỏ/focus, tải lại giữ xác nhận, bỏ sót câu hỏi, tự luận theo điều kiện, lưu kết quả, escape HTML, nộp và nhân viên phản hồi. `tools/check_draft_ui.py`: đạt, bao gồm lưu câu trả lời chưa hoàn tất.
+- `tools/check_main_flow_10.py`: **10/10 luồng đạt**, HTTP/SQLite thật, camera và OCR/so khớp giả lập. Không có lỗi JavaScript hay HTTP 5xx. Ảnh giao diện và kết quả nằm trong `output/kiem_thu_canh_bao/`.
+- Kiểm tra tổng trước commit: **115/115 kiểm thử đạt**. Còn cảnh báo `ResourceWarning: unclosed event loop` của các kiểm thử Gradio cũ.
+- Hồ sơ kiểm thử được đánh dấu bỏ qua camera chỉ mở được phần câu hỏi; không tạo kết quả so khớp và không được gửi khi chưa đạt điều kiện đối chiếu. Không có API cho khách tự bật cờ này.
+
+## Giao diện giấy tờ, ảnh xem trước và kiểm tra nhập liệu — 30/11/2026
+
+- Rút gọn câu chữ trong luồng tạo hồ sơ; nút điều hướng là Tiếp tục / Quay lại, thao tác nộp cuối là Gửi hồ sơ. Bỏ trạng thái nháp/ghi chú/lịch sử khỏi phần đang tạo. Các khung, trường nhập, thông báo và hộp thoại được bo góc thống nhất.
+- Chọn tệp hiển thị ảnh ngay. Sau OCR, lưu và hiển thị ảnh đã căn chỉnh của cả hai mặt; tải lại trang vẫn xem được. Ảnh lưu trong thư mục riêng, chỉ phục vụ qua API có kiểm tra quyền hồ sơ và `Cache-Control: no-store`; khách khác/nhân viên chưa nhận hồ sơ bị từ chối. Xóa hồ sơ vẫn dọn cả ảnh xem trước.
+- Kết quả đọc có khung nổi bật với họ tên, số định danh đầy đủ, ngày sinh và đặc điểm nhận dạng từ mặt sau. Không có mô tả nhận dạng thì hiển thị Không có. Bản nộp mới cũng lưu số đầy đủ và đặc điểm nhận dạng; bản nộp cũ giữ dữ liệu lịch sử vốn có. Báo cáo kiểm tra tải xuống vẫn không chứa thông tin định danh.
+- Sửa OCR ảnh ngược: sau khi xoay đúng phải phát hiện lại vùng chữ, tránh tái sử dụng các vùng nhận diện thiếu khi chữ bị ngược. Giữ xử lý cắt viền/căn phối cảnh hiện có và cung cấp ảnh kết quả để người dùng đối chiếu.
+- Kiểm tra OCR thật: hai mặt mẫu ở 0/90/180/270 độ có nền thừa đạt **8/8**; thêm hai ảnh nghiêng 13 độ đạt **2/2**. Các ảnh được cắt về khoảng 1200×800 px, đọc đúng số mẫu và ngày sinh. Tên mẫu NGUYỄN vẫn có thể được đọc thành NGUYÊN; người dùng cần đối chiếu kết quả. Đây không phải đo độ chính xác trên mọi căn cước thực tế.
+- Trường bắt buộc còn thiếu được đánh dấu đỏ, có thông báo ngay cạnh và chuyển tiêu điểm tới trường thiếu đầu tiên. Khi nhập/chọn lại hợp lệ, lỗi được xóa. Áp dụng cho biểu mẫu đăng nhập/đăng ký, ảnh hai mặt, câu hỏi và các ô xác nhận trong luồng. Ô xác nhận chưa tích làm nút mờ nhưng vẫn có thể bấm để nhận nhắc nhở.
+- `tools/check_document_ui.py`: PASS với OCR thật trên ảnh mẫu bị xoay/nền thừa; kiểm tra ảnh chọn/ảnh đã xử lý, tải lại, số đầy đủ, Không có, chọn ảnh mới vô hiệu xác nhận cũ, thiếu thông tin/focus và giao diện 390px. Chỉ mô hình khuôn mặt được giả lập để đi tiếp kiểm tra câu hỏi. Không có lỗi JavaScript. Ảnh chụp và JSON nằm trong `output/kiem_thu_giay_to/`.
+- `unittest discover`: **113/113 đạt**, 55,533 giây; còn cảnh báo vòng lặp asyncio cũ. `tools/check_main_flow_10.py`: **10/10 lượt đạt** với mô hình giả lập và dữ liệu tạm. Đã xem ảnh desktop/mobile và khởi động lại máy chủ cổng 7861.
+
+## Chụp tự so khớp, người dùng chủ động chuyển bước — 30/11/2026
+
+Đây là hành vi hiện hành, thay thế việc tự chuyển bước trong lần sửa ngay trước đó: mở camera → chụp ảnh → tự chạy kiểm tra chân dung/so khớp → hiển thị kết quả ở bước 3 → người dùng bấm **Tiếp tục bước 4**. Nút tiếp tục chỉ bật khi đạt điều kiện; tải lại trang vẫn ở bước 3. API upload chân dung không gọi `open_risk` nữa; thao tác riêng `continue_risk` kiểm tra điều kiện và phiên bản hồ sơ trước khi chuyển bước.
+
+- Tối ưu: nạp sẵn mô hình bằng ảnh mẫu công khai khi chạy máy chủ; tái sử dụng vùng mặt selfie đã phát hiện trong cùng một yêu cầu; không lưu/cache vùng ảnh trong hồ sơ hay giữa các yêu cầu. Ảnh camera được thu nhỏ cạnh dài tối đa 1280px trước khi gửi, phù hợp kích thước mô hình đang dùng. Giữ nguyên mô hình, ngưỡng và kiểm tra PAD; không huấn luyện lại.
+- Đo mô hình thật trên cùng cặp ảnh mẫu: trước sửa 9,150 / 1,224 / 1,186 giây; sau sửa 7,272 / 0,989 / 0,962 giây (lượt đầu trong tiến trình mới rồi hai lượt đã nạp mô hình). Trung bình hai lượt đã nạp giảm khoảng 19%, từ 1,205 xuống 0,976 giây. Cả hai cách đều trả điểm thô 92,12%, PAD=false. Đây là phép đo nhỏ trên CPU máy hiện tại, không bao gồm toàn bộ độ trễ trình duyệt/HTTP và không bảo đảm thời gian cho mọi ảnh. Mô hình đã được nạp sẵn trên máy chủ đang chạy.
+- `tools/check_portrait_ui.py`: 4 tình huống đạt; chụp tự gửi ảnh, lỗi/không khớp khóa nút tiếp tục, đạt vẫn ở bước 3 sau tải lại, chỉ bấm nút mới mở 7 câu hỏi.
+- `tools/check_main_flow_10.py`: **10/10 lượt đạt** với thao tác tiếp tục chủ động. Các lượt giao diện dùng camera/mô hình giả lập, HTTP và SQLite thật trên dữ liệu tạm.
+- `unittest discover`: **112/112 đạt**, 43,806 giây. Bao gồm kiểm tra không được tiếp tục khi chưa đạt và vùng mặt tái sử dụng không lọt vào trạng thái lưu. Cảnh báo vòng lặp asyncio cũ vẫn còn.
+
+## Thông báo kết quả so khớp bước 3 — 30/11/2026
+
+- Sửa thông báo thành công chung sau upload chân dung: tách rõ đạt điều kiện, không khớp và lỗi xử lý. Hiện kết quả ngay phía trên camera, đưa tiêu điểm đến kết quả, tránh thanh thông báo che tiêu đề. Khi đạt điều kiện, tự chuyển và đưa tiêu điểm đến bộ câu hỏi bước 4.
+- API cung cấp `identity_result` với nội dung an toàn, không trả thông báo ngoại lệ chứa đường dẫn/ảnh nội bộ. Không thay đổi ngưỡng so khớp: điểm thô phải trên 60%, tương ứng trên 70% theo thang hiển thị hiện có. Ảnh nhân vật minh họa trên căn cước kiểm thử không dùng để so khớp với khuôn mặt thật.
+- Kiểm thử API gồm lỗi mô hình chân dung, không phát hiện mặt, lỗi phát hiện mặt trên giấy tờ, đúng ngưỡng 60% và đạt ngưỡng; xác minh lưu kết quả khi đọc lại và chặn bước cảnh báo khi chưa đạt.
+- `tools/check_portrait_ui.py`: 4/4 tình huống trình duyệt đạt trên màn hình 390px; thông báo tồn tại sau tải lại, có tiêu điểm đúng, không tràn ngang và không lỗi JavaScript. Camera và đầu ra mô hình được giả lập; HTTP/SQLite và giao diện chạy thật trên dữ liệu tạm.
+- `unittest discover`: **111/111 đạt**, 51,763 giây. Vẫn còn cảnh báo `unclosed event loop` từ bộ kiểm thử cũ. Đã khởi động lại máy chủ cổng 7861 để nạp bản sửa; không chỉnh sửa hồ sơ người dùng.
+
+## Chạy 10 lượt luồng chính — 30/11/2026
+
+**Kết quả: 10/10 lượt đạt, 105 điểm kiểm tra theo bước đạt; không có lỗi JavaScript hoặc HTTP 5xx trong bộ chạy cuối.** Chạy bằng Chrome headless, máy chủ FastAPI và SQLite thật nhưng riêng biệt, không sửa/xóa hồ sơ đang có của người dùng. 5 lượt màn hình 1280px, 5 lượt 390px. Tổng thời gian các lượt tự động 40,75 giây; đây không phải thời gian xử lý mô hình thật hay thời gian thao tác của người dùng.
+
+Phạm vi giả lập: chỉ đầu ra OCR, kiểm tra chân dung, so khớp và thiết bị camera của Chrome. Đăng ký, đăng nhập, giao diện, upload tệp, lưu trữ, API, phân quyền, chấm điểm, phiên bản và xử lý hồ sơ chạy mã ứng dụng thật. Vì thế kết quả này xác nhận luồng tích hợp, **không phải 10 lượt eKYC bằng giấy tờ thật và camera vật lý**.
+
+| Lượt | Câu trả lời Có ban đầu | Cảnh báo ban đầu | Nhánh nhân viên | Kết quả | Giây |
+|---|---|---|---|---|---|
+| 1 | Không có | Thấp, 0/17 | Kết thúc trực tiếp | Đạt | 3,57 |
+| 2 | H1.1 | Trung bình, 2/17 | Bổ sung → nộp lại → kết thúc | Đạt | 4,99 |
+| 3 | H1.2 | Trung bình, 2/17 | Kết thúc trực tiếp | Đạt | 3,41 |
+| 4 | H2.1 | Trung bình, 2/17 | Bổ sung → nộp lại → kết thúc | Đạt | 5,03 |
+| 5 | H2.2 | Cao, 3/17 | Kết thúc trực tiếp | Đạt | 3,41 |
+| 6 | H3.1 | Cao, 3/17 | Bổ sung → nộp lại → kết thúc | Đạt | 4,56 |
+| 7 | H3.2 | Cao, 3/17 | Kết thúc trực tiếp | Đạt | 3,44 |
+| 8 | H3.3 | Trung bình, 2/17 | Bổ sung → nộp lại → kết thúc | Đạt | 4,44 |
+| 9 | H1.1, H1.2 | Cao, 4/17 | Kết thúc trực tiếp | Đạt | 3,39 |
+| 10 | Cả 7 câu | Cao, 17/17 | Bổ sung → nộp lại → kết thúc | Đạt | 4,51 |
+
+Mỗi lượt đã kiểm tra:
+
+1. Đăng ký, đăng nhập và tên hiển thị không lặp vai trò.
+2. Tạo hồ sơ, Back trình duyệt, hiện popup và hủy: danh sách vẫn rỗng.
+3. Tạo mới, đồng ý, lưu nháp và mở lại đúng bước.
+4. Tải hai ảnh qua giao diện; OCR giả lập; khóa nút tiếp tục đến khi xác nhận.
+5. Mở camera giả, chụp lên canvas, tải JPEG; xử lý chân dung/so khớp giả lập.
+6. Trả lời 7 câu, nhập tự luận đang áp dụng và đối chiếu điểm/mức.
+7. Khóa nút nộp trước xác nhận; nộp rồi tải lại vẫn có phiên bản 1.
+8. Nhân viên đăng nhập và nhận xử lý đúng hồ sơ.
+9. Lượt chẵn: yêu cầu bổ sung, khách thay câu trả lời thành toàn bộ Không, nộp phiên bản 2, nhân viên nhận bản mới.
+10. Nhân viên kết thúc; khách nhận nội dung kết quả, thông báo chỉ có nội dung/thời gian.
+11. Chọn và xác nhận xóa hồ sơ hoàn tất; danh sách và thông báo liên quan trở về rỗng.
+
+### Kiểm tra mô hình thật và vấn đề còn cần chú ý
+
+- OCR thật: đã tải trọng số và thực thi thành công. Phép đọc ảnh mẫu đơn đầu tiên mất 14,10 giây, gồm 12 giây nạp/tải mô hình. Qua API upload hai mặt thực tế, OCR mất 3,04 giây và đọc được tên/ngày sinh/số mẫu. Cả hai phiếu thực hành bị đánh dấu `invalid`; xác nhận tiếp tục trả HTTP 400. Đây là từ chối đúng ảnh không phải căn cước, **không phải lỗi chương trình**. Bộ ảnh `front_ekyc_demo.png`/`back_ekyc_demo.png` hiện không thể dùng để đi hết luồng thật.
+- Kiểm tra chân dung thật trên ảnh NASA mẫu: nhận một khuôn mặt, chạy được MiniFASNet, trả `pad_signal=false`, điểm 0,4792; mất 15,24 giây gồm tải mô hình. Ảnh này không chứng minh người đang hiện diện và cần kiểm tra thêm. Tín hiệu PAD hiện là cảnh báo bổ sung; không tự nó xác thực danh tính.
+- So khớp thật: Facenet512 chạy thành công trên mặt trước mẫu và selfie mẫu, điểm thô 92,12%, `matched=true`; mất 78,83 giây gồm tải trọng số khoảng 95 MB. Điểm này chỉ phản ánh hai ảnh mẫu chung nguồn, không phải độ chính xác xác minh người thật.
+- **Trải nghiệm lần đầu chậm:** thiếu trọng số làm bước chân dung/so khớp chờ lâu. Trọng số cần thiết đã được tải vào `.models` trong lần kiểm tra này. Chưa đo thời gian các lượt mô hình sau khi đã nạp sẵn.
+- **Cảnh báo kỹ thuật còn lại:** bộ kiểm thử phát sinh `ResourceWarning: unclosed event loop`; 110/110 kiểm thử vẫn đạt trong 40,168 giây. Đây là việc cần dọn tài nguyên kiểm thử, chưa thấy gây lỗi ở 10 lượt trình duyệt. Thư viện mô hình còn có cảnh báo API sắp ngừng hỗ trợ và chạy CPU.
+- Chưa nghiệm thu luồng với căn cước hợp lệ được phép sử dụng và camera vật lý. Không kiểm thử nhánh thanh toán của Tùng trong đợt này.
+
+Lệnh tái chạy: `.venv/runtime/python.exe -X utf8 tools/check_main_flow_10.py`; kiểm tra mô hình thật: `.venv/runtime/python.exe -X utf8 tools/check_real_engines.py`. Kết quả từng bước nằm ở `.venv/ui-check/main-flow-10/results.json`, mô hình thật ở `real-engines.json`, ảnh giao diện `run-01` đến `run-10` trong cùng thư mục. Đã xem ảnh màn hình 390px của hồ sơ kết thúc, không tràn ngang. Công cụ kiểm thử có hai lượt chuẩn bị được lưu riêng: sửa cách chờ camera cho tương thích CSP và sửa nhãn/kỳ vọng H2.2/H3.3 của kịch bản; không sửa mã ứng dụng để làm kiểm thử đạt.
+
+## Chọn nhiều và xóa hồ sơ trong danh sách — 30/11/2026
+
+- Nút Chọn bật các ô tròn; có thể chọn nhiều hồ sơ, hiện Xóa (số lượng), Bỏ chọn và hộp thoại liệt kê hồ sơ trước khi xác nhận. Theo yêu cầu của Tín, cho phép xóa hồ sơ của chính khách hàng ở mọi trạng thái, kể cả đang xử lý; xóa cả ảnh, bản nộp, lịch sử và thông báo liên quan. Nhân viên không được xóa qua API này.
+- `python -m unittest discover -s . -p "test_*.py" -q`: **110 kiểm thử đạt**, 37,723 giây. Kiểm tra xóa đủ 6 trạng thái, quyền sở hữu, CSRF, giới hạn/lựa chọn trùng, revision cũ và từ chối toàn bộ lượt nếu có hồ sơ không hợp lệ. Cảnh báo asyncio cũ vẫn còn, không có kiểm thử thất bại.
+- `python tools/check_profile_selection_ui.py`: **PASS**. Đã kiểm tra chọn nhiều, ô tròn, giữ lựa chọn khi tự cập nhật, hủy xác nhận, lỗi mạng, hồ sơ thay đổi khi đang xác nhận, xóa nhiều, bỏ chọn, trạng thái rỗng, tải lại và giới hạn vai trò. Đã xem ảnh máy tính/điện thoại 390px, không tràn ngang hoặc lỗi JavaScript.
+- Các kiểm thử xóa chỉ chạy trên dữ liệu tạm riêng; không xóa hồ sơ người dùng đang có.
+
+## Lưu nháp theo lựa chọn khi rời hồ sơ — 30/11/2026
+
+- Sửa tên/vai trò bị lặp; đổi Làm mới thành Cập nhật danh sách, có thông báo sau khi cập nhật.
+- Hồ sơ mới đang nhập chưa xuất hiện trong danh sách. Nút quay lại, Back, logo và đăng xuất đều hỏi Lưu nháp / Hủy hồ sơ / Tiếp tục nhập. Lưu giữ câu hỏi và tự luận nhập dở; hủy xóa hồ sơ chưa nộp cùng ảnh. Có kiểm tra quyền và revision; không xóa bản đã nộp. Nháp trước nâng cấp vẫn được giữ.
+- `python -m unittest discover -s . -p "test_*.py" -q`: **107 kiểm thử đạt**, 34,811 giây. Còn cảnh báo vòng lặp asyncio từ bộ Gradio cũ, không có lỗi kiểm thử.
+- `python tools/check_draft_ui.py`: PASS cho tên hiển thị, cập nhật danh sách, Back, giữ nội dung khi tiếp tục, lưu/tải lại/mở nháp, hủy, lỗi mạng lúc lưu, đăng xuất, câu hỏi nhập dở và hộp thoại 390px. Đã xem ảnh giao diện; không có lỗi JavaScript.
+- `python tools/check_portal_ui.py`: PASS cho cảnh báo, xác nhận, nộp, tiếp nhận và yêu cầu bổ sung. Bản nháp dùng Hủy hồ sơ; bản đã nộp dùng Rút yêu cầu và giữ lịch sử.
+- Dùng dữ liệu/máy chủ kiểm thử riêng và OCR/so khớp giả lập. Tải lại/đóng tab dùng cảnh báo rời trang tiêu chuẩn của trình duyệt; ảnh chưa xử lý cần chọn lại.
+
 ## Lần chạy kiểm tra lại sau khi tạo tài khoản demo
 
 - Toàn bộ `unittest discover`: **102/102 đạt**, 31,661 giây, mã thoát 0. Bao gồm kiểm tra đủ 128 tổ hợp của bộ 7 câu, phân quyền, nộp/bổ sung/nộp lại, thông báo, dữ liệu sau khởi động lại và tương thích bản nộp cũ.

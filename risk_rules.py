@@ -6,6 +6,17 @@ Keep released versions immutable so submitted snapshots remain interpretable.
 from copy import deepcopy
 
 VERSION = 'ChuVi-context-1.0'
+SAFETY_NOTICE = {
+    'version': 'ChuVi-safety-1.0',
+    'title': 'Lưu ý trước khi mở tài khoản',
+    'items': [
+        {'title': 'Tự quản lý tài khoản', 'text': 'Không mở hộ, cho mượn, cho thuê hoặc bàn giao tài khoản đứng tên bạn cho người khác.'},
+        {'title': 'Bảo mật thông tin truy cập', 'text': 'Không cung cấp mật khẩu, mã OTP hoặc SIM đăng ký tài khoản cho người khác. Không để người khác điều khiển thiết bị khi đăng ký.'},
+        {'title': 'Thận trọng với lời mời nhận tiền', 'text': 'Kiểm tra kỹ yêu cầu mở tài khoản để nhận thù lao, làm nhiệm vụ hoặc nhận tiền rồi chuyển tiếp cho người khác.'},
+        {'title': 'Dừng lại khi có dấu hiệu bất thường', 'text': 'Nếu bị thúc ép hoặc chưa rõ mục đích mở tài khoản, hãy tạm dừng và liên hệ ngân hàng qua kênh chính thức để được hỗ trợ.'},
+    ],
+    'acknowledgement': 'Tôi đã đọc và hiểu các lưu ý an toàn trên.'
+}
 SOURCE = 'https://docs.google.com/document/d/1560MG8fAMv-VBNGEEJYNKVqkuwDWqcliy6bq9aWKtcw/edit?tab=t.bcan9f5zls2h'
 PRIVACY_NOTICE = 'Lưu ý bảo mật: Tuyệt đối không nhập mật khẩu, mã OTP, số CCCD hoặc thông tin tài khoản ngân hàng khác vào nội dung mô tả.'
 GROUPS = [
@@ -45,7 +56,8 @@ ACKNOWLEDGEMENTS = {
 
 def catalog():
     return deepcopy({'version': VERSION, 'questions': QUESTIONS, 'groups': GROUPS,
-                     'essays': ESSAYS, 'essay_max_length': 500, 'privacy_notice': PRIVACY_NOTICE})
+                     'essays': ESSAYS, 'essay_max_length': 500, 'privacy_notice': PRIVACY_NOTICE,
+                     'safety_notice': SAFETY_NOTICE})
 
 
 def evaluate(answers, essays=None, version=VERSION):

@@ -1,0 +1,631 @@
+{
+  "date": "2026-11-30T17:48:36.847350",
+  "mode": "Real browser/HTTP/SQLite; fake camera and OCR/biometric test doubles",
+  "runs": [
+    {
+      "run": 1,
+      "scenario": "Thấp, kết thúc trực tiếp",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.71
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.84
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.17
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.62
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.35
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.66
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.89
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.26
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 3.77
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 3.95
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 3.95
+    },
+    {
+      "run": 2,
+      "scenario": "H1.1, bổ sung và nộp lại",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.69
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.82
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.12
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.7
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.31
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.6
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.83
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.22
+        },
+        {
+          "step": "Yêu cầu bổ sung / khách cập nhật / nộp phiên bản 2",
+          "result": "PASS",
+          "elapsed_s": 4.3
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 4.8
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 4.99
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 4.99
+    },
+    {
+      "run": 3,
+      "scenario": "H1.2, kết thúc trực tiếp",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.64
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.8
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.12
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.68
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.3
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.58
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.81
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.17
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 3.68
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 3.86
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 3.86
+    },
+    {
+      "run": 4,
+      "scenario": "H2.1, bổ sung và nộp lại",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.65
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.79
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.1
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.68
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.28
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.57
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.82
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.19
+        },
+        {
+          "step": "Yêu cầu bổ sung / khách cập nhật / nộp phiên bản 2",
+          "result": "PASS",
+          "elapsed_s": 4.34
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 4.83
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 5.03
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 5.03
+    },
+    {
+      "run": 5,
+      "scenario": "H2.2, kết thúc trực tiếp",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.64
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.8
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.14
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.6
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.1
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.4
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.65
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.02
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 3.54
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 3.72
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 3.72
+    },
+    {
+      "run": 6,
+      "scenario": "H3.1, bổ sung và nộp lại",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.66
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.78
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.08
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.66
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.29
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.58
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.83
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.21
+        },
+        {
+          "step": "Yêu cầu bổ sung / khách cập nhật / nộp phiên bản 2",
+          "result": "PASS",
+          "elapsed_s": 4.31
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 4.81
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 5.02
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 5.02
+    },
+    {
+      "run": 7,
+      "scenario": "H3.2, kết thúc trực tiếp",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.63
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.82
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.12
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.69
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.32
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.63
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.88
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.24
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 3.76
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 3.94
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 3.94
+    },
+    {
+      "run": 8,
+      "scenario": "H3.3, bổ sung và nộp lại",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.61
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.81
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.18
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.72
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.32
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.61
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.84
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.21
+        },
+        {
+          "step": "Yêu cầu bổ sung / khách cập nhật / nộp phiên bản 2",
+          "result": "PASS",
+          "elapsed_s": 4.33
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 4.83
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 5.02
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 5.02
+    },
+    {
+      "run": 9,
+      "scenario": "H1.1 + H1.2, kết thúc trực tiếp",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.65
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.78
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.09
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.66
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.32
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.6
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.85
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.21
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 3.75
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 3.93
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 3.93
+    },
+    {
+      "run": 10,
+      "scenario": "Tất cả Có, bổ sung và nộp lại",
+      "steps": [
+        {
+          "step": "Đăng ký / đăng nhập / tên vai trò",
+          "result": "PASS",
+          "elapsed_s": 0.67
+        },
+        {
+          "step": "Tạo / Back / hủy nháp không thêm vào danh sách",
+          "result": "PASS",
+          "elapsed_s": 0.85
+        },
+        {
+          "step": "Đồng ý / lưu nháp / mở lại",
+          "result": "PASS",
+          "elapsed_s": 1.21
+        },
+        {
+          "step": "Tải hai ảnh / OCR giả lập / xác nhận",
+          "result": "PASS",
+          "elapsed_s": 1.8
+        },
+        {
+          "step": "Camera giả / chụp / tải ảnh / so khớp giả lập",
+          "result": "PASS",
+          "elapsed_s": 2.42
+        },
+        {
+          "step": "7 câu hỏi / tự luận / điểm và mức cảnh báo",
+          "result": "PASS",
+          "elapsed_s": 2.72
+        },
+        {
+          "step": "Xác nhận cảnh báo / nộp / bản nộp lưu lại",
+          "result": "PASS",
+          "elapsed_s": 2.95
+        },
+        {
+          "step": "Nhân viên đăng nhập / nhận xử lý",
+          "result": "PASS",
+          "elapsed_s": 3.32
+        },
+        {
+          "step": "Yêu cầu bổ sung / khách cập nhật / nộp phiên bản 2",
+          "result": "PASS",
+          "elapsed_s": 4.6
+        },
+        {
+          "step": "Nhân viên kết thúc / khách nhận kết quả / thông báo",
+          "result": "PASS",
+          "elapsed_s": 5.1
+        },
+        {
+          "step": "Chọn hồ sơ / xác nhận xóa / danh sách rỗng",
+          "result": "PASS",
+          "elapsed_s": 5.29
+        }
+      ],
+      "javascript_errors": [],
+      "server_errors": [],
+      "result": "PASS",
+      "duration_s": 5.29
+    }
+  ]
+}

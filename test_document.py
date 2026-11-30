@@ -67,6 +67,7 @@ class TestDocument(unittest.TestCase):
         self.assertEqual(result['rotation_applied'],270)
         np.testing.assert_array_equal(result['preview'],np.rot90(rgb,1))
         self.assertEqual(result['passes'],2)
+        self.assertEqual(reader.return_value.detect.call_count,2)
 
     def test_blank_image_has_one_detection_no_orientation_retry(self):
         with patch('engines.prepare_document',return_value=(np.zeros((80,120,3),dtype=np.uint8),[])), patch('engines.ocr_reader') as reader:
