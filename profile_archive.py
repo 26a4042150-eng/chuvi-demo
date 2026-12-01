@@ -8,8 +8,10 @@ import uuid
 import re
 import workflow as flow
 
+VALID_STATUSES = ('draft', 'submitted', 'under_review', 'approved', 'rejected', 'needs_supplement')
+
 def save_profile(state, status, directory=None):
-    if status not in ('draft', 'submitted'):
+    if status not in VALID_STATUSES:
         raise ValueError('Trạng thái lưu không hợp lệ.')
     if state.get('step') != 5 or not state.get('risk') or not flow.matching_passes(state.get('matching')):
         raise flow.FlowError('Hãy hoàn tất hồ sơ trước khi lưu hoặc nộp.')
@@ -21,9 +23,28 @@ def save_profile(state, status, directory=None):
     record_id=uuid.uuid4().hex
     fields=(state.get('document') or {}).get('fields') or {}
     number=str(fields.get('Số định danh') or '')
+    doc = state.get('document') or {}
+    portrait = state.get('portrait') or {}
+    matching = state.get('matching') or {}
+    
     record={'id':record_id,'status':status,'saved_at':datetime.now(timezone.utc).isoformat(),
             'identity':{'name':fields.get('Họ và tên'),'date_of_birth':fields.get('Ngày sinh'),
-                        'masked_id':'•'*max(0,len(number)-4)+number[-4:] if number else ''},
+                        'masked_id':'•'*max(0,len(number)-4)+number[-4:] if number else '',
+                        'back_fields':doc.get('back_fields',{})},
+            'images':{'front':str(doc.get('front') or ''),'back':str(doc.get('back') or ''),'selfie':str(portrait.get('path') or '')},
+            'verification':{'ocr_status':doc.get('status'),'pad_signal':portrait.get('pad_signal'),
+                            'pad_score':portrait.get('model_score'),'similarity_percent':matching.get('similarity_percent'),
+                            'matched':matching.get('matched')},
+            'assigned_staff':'NV01 - Nguyễn Văn An',
+            'messages':[
+                {'id':'msg_init','sender':'Hệ thống','sender_type':'system',
+                 'time':datetime.now(timezone.utc).isoformat(),'type':'system',
+                 'content':'Hồ sơ được tạo lúc '+datetime.now().strftime('%d/%m/%Y %H:%M')}
+            ],
+            'history':[
+                {'action':'Nộp hồ sơ' if status=='submitted' else 'Lưu bản nháp','by':'Khách hàng',
+                 'time':datetime.now(timezone.utc).isoformat(),'note':'Khách hàng gửi yêu cầu eKYC'}
+            ],
             'answers':list(state.get('ui_answers') or []),'analysis':flow.public_report(state)}
     temporary=folder/(record_id+'.tmp')
     target=folder/(record_id+'.json')
@@ -38,14 +59,36 @@ def save_profile(state, status, directory=None):
 
 
 def archive_directory(directory=None):
-    return Path(directory) if directory else Path(__file__).resolve().parents[2]/'work'/'chuvi-saved-profiles'
+    if directory:
+        return Path(directory)
+    if 'CHUVI_ARCHIVE_DIR' in os.environ:
+        return Path(os.environ['CHUVI_ARCHIVE_DIR'])
+    default_work = Path(__file__).resolve().parents[2]/'work'/'chuvi-saved-profiles'
+    if default_work.parent.exists():
+        return default_work
+    return Path(__file__).resolve().parent/'saved_profiles'
 
 def load_profile(record_id, directory=None):
     if not isinstance(record_id,str) or not re.fullmatch(r'[a-f0-9]{32}',record_id):
         raise ValueError('Mã hồ sơ không hợp lệ.')
     record=json.loads((archive_directory(directory)/(record_id+'.json')).read_text(encoding='utf-8'))
-    if record.get('id')!=record_id or record.get('status') not in ('draft','submitted'):
+    if record.get('id')!=record_id or record.get('status') not in VALID_STATUSES:
         raise ValueError('Hồ sơ không hợp lệ.')
+    return record
+
+def save_updated_record(record, directory=None):
+    record_id=record.get('id')
+    if not isinstance(record_id,str) or not re.fullmatch(r'[a-f0-9]{32}',record_id):
+        raise ValueError('Mã hồ sơ không hợp lệ.')
+    folder=archive_directory(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    temporary=folder/(record_id+'.tmp')
+    target=folder/(record_id+'.json')
+    try:
+        temporary.write_text(json.dumps(record,ensure_ascii=False,indent=2),encoding='utf-8')
+        os.replace(temporary,target)
+    finally:
+        if temporary.exists(): temporary.unlink()
     return record
 
 def list_profiles(status=None,directory=None):
@@ -93,11 +136,5 @@ def submit_draft(record_id,directory=None):
     updated['saved_at']=datetime.now(timezone.utc).isoformat()
     updated['status']='submitted'
     updated.pop('unread',None)
-    folder=archive_directory(directory)
-    temporary=folder/(record_id+'.tmp')
-    try:
-        temporary.write_text(json.dumps(updated,ensure_ascii=False,indent=2),encoding='utf-8')
-        os.replace(temporary,folder/(record_id+'.json'))
-    finally:
-        if temporary.exists(): temporary.unlink()
-    return updated
+    return save_updated_record(updated, directory)
+

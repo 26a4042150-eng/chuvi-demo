@@ -372,3 +372,40 @@ class CaseStore:
             result=c.execute('UPDATE notifications SET read_at=? WHERE id=? AND user_id=?',(time.time(),nid,user['id']))
             if not result.rowcount:
                 raise CaseError('Không tìm thấy thông báo.',404)
+
+    def staff_stats(self, user):
+        if user['role'] != 'staff':
+            raise CaseError('Chỉ nhân viên được xem báo cáo thống kê.', 403)
+        with self.connection() as c:
+            rows = c.execute(
+                "SELECT status, assigned_id, state_json FROM profiles WHERE draft_saved=1 OR status!='draft'"
+            ).fetchall()
+        by_status = {k: 0 for k in STATUSES}
+        by_risk = {'Cao': 0, 'Trung bình': 0, 'Thấp': 0, 'Chưa đánh giá': 0}
+        assigned_to_me = 0
+        unassigned_queue = 0
+        sim_scores = []
+        for r in rows:
+            st = r['status']
+            by_status[st] = by_status.get(st, 0) + 1
+            if r['assigned_id'] == user['id']:
+                assigned_to_me += 1
+            elif st == 'submitted' and r['assigned_id'] is None:
+                unassigned_queue += 1
+            state = json.loads(r['state_json'])
+            level = (state.get('risk') or {}).get('level') or 'Chưa đánh giá'
+            by_risk[level] = by_risk.get(level, 0) + 1
+            sim = (state.get('matching') or {}).get('similarity_percent')
+            if isinstance(sim, (int, float)):
+                import core
+                sim_scores.append(core.display_face_score(sim))
+        avg_sim = round(sum(sim_scores) / len(sim_scores), 1) if sim_scores else None
+        return {
+            'total': len(rows),
+            'assigned_to_me': assigned_to_me,
+            'unassigned_queue': unassigned_queue,
+            'avg_display_similarity': avg_sim,
+            'by_status': by_status,
+            'by_risk': by_risk,
+            'statuses': STATUSES,
+        }

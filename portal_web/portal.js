@@ -1,5 +1,6 @@
 'use strict';
 let me=null, current=null, statuses={}, stream=null, portraitBlob=null, navigationId=0, createPending=false;
+let staffTab='queue', staffStats=null;
 let questionnaire=null;
 let selectingProfiles=false, profileRows=[], selectedProfiles=new Map(), deletingProfiles=false, refreshSequence=0;
 let leavePromise=null, writesPending=0, capturePending=false;
@@ -63,10 +64,34 @@ async function api(path,body,method){
  return data;
 }
 function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;portraitBlob=null;}
-function showAuth(){releasePreviews();profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
+function showAuth(){releasePreviews();profileRows=[];staffTab='queue';staffStats=null;$('staff-tabs').hidden=true;$('staff-reports-panel').hidden=true;$('list-layout').hidden=false;resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
+function renderStaffStats(){
+ const body=$('staff-stats-body');if(!body)return;
+ if(!staffStats){body.innerHTML='<p class="muted">Đang tải số liệu thống kê…</p>';return;}
+ const s=staffStats,total=s.total||0,st=s.by_status||{},rk=s.by_risk||{},labels=s.statuses||statuses;
+ const bar=(label,count,cls='')=>{const pct=total?Math.round(count/total*100):0;return `<div class="stat-bar-row"><div class="stat-bar-head"><span>${esc(label)}</span><strong>${count} hồ sơ (${pct}%)</strong></div><progress class="stat-progress ${cls}" max="100" value="${pct}"></progress></div>`;};
+ body.innerHTML=`<div class="stats-grid"><div class="stat-card"><span class="stat-label">Tổng hồ sơ</span><span class="stat-value">${total}</span></div><div class="stat-card stat-warn"><span class="stat-label">Chờ tiếp nhận</span><span class="stat-value">${s.unassigned_queue||0}</span></div><div class="stat-card stat-ok"><span class="stat-label">Đang phụ trách</span><span class="stat-value">${s.assigned_to_me||0}</span></div><div class="stat-card stat-danger"><span class="stat-label">Cảnh báo Cao</span><span class="stat-value">${rk['Cao']||0}</span></div></div><div class="stats-breakdown"><section class="stats-panel"><h3>Phân bổ theo trạng thái</h3>${['submitted','in_review','needs_info','closed','withdrawn','draft'].map(k=>bar(labels[k]||k,st[k]||0)).join('')}</section><section class="stats-panel"><h3>Phân bổ mức cảnh báo dẫn dụ</h3>${[['Cao','Mức Cao','risk-high'],['Trung bình','Mức Trung bình','risk-medium'],['Thấp','Mức Thấp',''],['Chưa đánh giá','Chưa đánh giá','']].map(([k,lbl,cls])=>bar(lbl,rk[k]||0,cls)).join('')}<p class="muted">Điểm khớp khuôn mặt hiển thị trung bình: <strong>${s.avg_display_similarity==null?'Chưa có':s.avg_display_similarity+'%'}</strong></p></section></div>`;
+}
+async function loadStaffStats(){
+ if(me?.role!=='staff')return;
+ staffStats=await api('/api/staff/stats');
+ renderStaffStats();
+}
+function switchStaffTab(tab){
+ staffTab=tab==='reports'&&me?.role==='staff'?'reports':'queue';
+ const isReports=staffTab==='reports';
+ $('tab-staff-queue').classList.toggle('active',!isReports);
+ $('tab-staff-queue').setAttribute('aria-selected',String(!isReports));
+ $('tab-staff-reports').classList.toggle('active',isReports);
+ $('tab-staff-reports').setAttribute('aria-selected',String(isReports));
+ $('list-layout').hidden=isReports;
+ $('staff-reports-panel').hidden=!isReports;
+ if(isReports)safe(loadStaffStats);
+}
 async function boot(forceList=false){
  try{me=await api('/api/me');}catch(e){showAuth();return;}
  $('auth').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=identityLabel(me);$('role-label').textContent=me.role==='staff'?'PHÂN HỆ NGÂN HÀNG':'PHÂN HỆ KHÁCH HÀNG';$('page-title').textContent=me.role==='staff'?'Tiếp nhận và xử lý':'Hồ sơ của tôi';$('list-title').textContent=me.role==='staff'?'Hàng đợi và hồ sơ được giao':'Danh sách hồ sơ';$('new-profile').hidden=me.role!=='customer';$('back-to-list').textContent=me.role==='staff'?'← Danh sách hồ sơ':'← Hồ sơ của tôi';
+ $('staff-tabs').hidden=me.role!=='staff';switchStaffTab(me.role==='staff'?staffTab:'queue');
  if(forceList||!location.hash)history.replaceState(null,'','#/ho-so');
  await safe(async()=>{questionnaire=await api('/api/questionnaire');await refresh();await loadRoute();});
 }
@@ -113,6 +138,7 @@ async function refresh(){
  }
  if(changed)say('Một số hồ sơ đã thay đổi hoặc bị xóa nên được bỏ chọn. Hãy kiểm tra lại danh sách.');
  renderProfileRows();await refreshNotices();
+ if(me?.role==='staff'&&staffTab==='reports')await loadStaffStats();
 }
 function openDeleteProfiles(){
  if(me?.role!=='customer'||!selectedProfiles.size)return;
@@ -334,6 +360,9 @@ $('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;awai
 $('select-profiles').onclick=()=>{selectingProfiles=!selectingProfiles;selectedProfiles.clear();renderProfileRows();};
 $('delete-selected').onclick=openDeleteProfiles;
 $('new-profile').onclick=()=>safe(createProfile);
+$('tab-staff-queue').onclick=()=>switchStaffTab('queue');
+$('tab-staff-reports').onclick=()=>switchStaffTab('reports');
+$('refresh-staff-stats').onclick=()=>safe(loadStaffStats);
 $('back-to-list').onclick=()=>safe(async()=>{await navigate('#/ho-so');await refresh();});
 $('refresh-profile').onclick=()=>safe(async()=>{await refresh();await loadRoute();});
 document.querySelector('.brand').onclick=e=>{if(me){e.preventDefault();safe(()=>navigate('#/ho-so'));}};

@@ -5,7 +5,9 @@
 <section id="workspace" hidden>
  <section id="list-view">
   <div class="toolbar"><div><p class="eyebrow" id="role-label"></p><h1 id="page-title" tabindex="-1">Hồ sơ của tôi</h1></div><button id="new-profile" class="primary">＋ Tạo hồ sơ</button></div>
-  <div class="layout"><section class="card"><div class="list-heading"><h2 id="list-title">Danh sách hồ sơ</h2><div class="list-controls"><span id="selected-count" class="muted" aria-live="polite" hidden></span><button id="delete-selected" class="danger" hidden>Xóa</button><button id="select-profiles" aria-pressed="false" hidden>Chọn</button></div></div><div id="profiles"></div></section><aside class="card"><h2>Thông báo</h2><ul id="notifications" aria-label="Danh sách thông báo"></ul></aside></div>
+  <div id="staff-tabs" class="staff-tabs" role="tablist" aria-label="Phân hệ quản lý" hidden><button id="tab-staff-queue" type="button" role="tab" aria-selected="true" class="tab-btn active">Danh sách hồ sơ</button><button id="tab-staff-reports" type="button" role="tab" aria-selected="false" class="tab-btn">Báo cáo &amp; Thống kê</button></div>
+  <div id="list-layout" class="layout"><section class="card"><div class="list-heading"><h2 id="list-title">Danh sách hồ sơ</h2><div class="list-controls"><span id="selected-count" class="muted" aria-live="polite" hidden></span><button id="delete-selected" class="danger" hidden>Xóa</button><button id="select-profiles" aria-pressed="false" hidden>Chọn</button></div></div><div id="profiles"></div></section><aside class="card"><h2>Thông báo</h2><ul id="notifications" aria-label="Danh sách thông báo"></ul></aside></div>
+  <section id="staff-reports-panel" class="card" hidden><div class="list-heading"><h2>Báo cáo &amp; Thống kê hồ sơ eKYC</h2><button id="refresh-staff-stats" type="button">Làm mới số liệu</button></div><div id="staff-stats-body"></div></section>
  </section>
  <section id="profile-view" class="profile-view" hidden>
   <button id="back-to-list" class="back-link">← Hồ sơ của tôi</button>

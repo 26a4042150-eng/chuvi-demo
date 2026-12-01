@@ -140,6 +140,10 @@ def create_app(data_dir=None):
     def profiles(request:Request):
         return {'profiles':store.list_profiles(user(request)),'statuses':STATUSES}
 
+    @app.get('/api/staff/stats')
+    def staff_stats(request:Request):
+        return store.staff_stats(user(request))
+
     @app.get('/api/questionnaire')
     def questionnaire(request:Request):
         user(request)
