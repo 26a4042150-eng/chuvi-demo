@@ -53,9 +53,14 @@ def main():
                 expect(page.locator('#profiles .row')).to_have_count(0)
             # Save and resume, including a same-document browser Back.
             page.locator('#new-profile').click()
+            expect(page.locator('#agree')).to_be_visible()
+            held=[]
+            page.route('**/api/profiles',lambda route:held.append(route) if route.request.method=='GET' else route.continue_())
             page.locator('#agree').check();page.locator('#consent').click()
             expect(page.locator('#documents')).to_be_visible()
             page.go_back();expect(page.locator('#leave-draft')).to_be_visible()
+            for route in held:route.continue_()
+            page.unroute('**/api/profiles')
             page.locator('#leave-save').click()
             expect(page.locator('#profiles .row')).to_have_count(1)
             page.reload()

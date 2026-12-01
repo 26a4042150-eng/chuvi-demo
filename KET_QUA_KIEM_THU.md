@@ -1,5 +1,29 @@
 # Kiểm thử ChủVí
 
+## Chọn, kéo thả và bỏ ảnh giấy tờ — 01/12/2026
+
+- Thêm nút × cho từng ảnh, khung nhận một ảnh kéo thả và chọn bằng chuột/bàn phím. Thay một mặt có thể dùng lại mặt còn lại đã lưu; bỏ ảnh đã xử lý sẽ vô hiệu OCR, xác nhận thông tin, chân dung/so khớp và kết quả phụ thuộc trong bản đang sửa.
+- `tools/check_document_selection_ui.py`: đạt 12 nhóm kiểm tra, không có lỗi JavaScript. Bao gồm preview tức thì, bỏ ảnh vừa chọn/đã lưu, trạng thái sau tải lại, giữ ảnh mới chọn ở mặt còn lại, sai định dạng/quá 8 MB/ảnh hỏng, nhiều tệp, khóa thay đổi trong lúc OCR, bàn phím và giao diện điện thoại. OCR được giả lập; trình duyệt, HTTP và lưu hồ sơ chạy thật. Ảnh/báo cáo tại `output/kiem_thu_chon_anh/`.
+- `test_document_changes.py` kiểm tra xóa kết quả phụ thuộc, chặn xác nhận/nộp khi thiếu ảnh, dùng lại ảnh mặt còn lại, phân quyền, CSRF và xung đột phiên bản. Ảnh cũ trên đĩa vẫn theo cơ chế quản lý tài sản hiện có, không tự xóa tài sản của bản hồ sơ đã nộp.
+
+## Gọi thoại và video — 01/12/2026
+
+- Bộ kiểm thử Python: **128/128 đạt**, mã thoát 0. Sáu kiểm thử mới bao phủ quyền truy cập/CSRF, chỉ gọi sau khi nhân viên tiếp nhận, chuyển trạng thái, chống gửi tín hiệu trùng, giới hạn dữ liệu, nhận đồng thời trên nhiều cửa sổ, chặn cuộc gọi chồng chéo giữa các hồ sơ, hết hạn/heartbeat, đổi nhân viên và xóa hồ sơ.
+- `tools/check_calls_ui.py`: **10 nhóm kiểm tra đạt**, không có lỗi JavaScript. Hai phiên Chrome đăng nhập độc lập dùng HTTP/SQLite và **kết nối WebRTC thật**, camera/micrô giả lập. Xác nhận `inbound-rtp.bytesReceived` âm thanh ở cả hai phía và `framesDecoded` video ở cả hai phía. Không thay thế RTCPeerConnection bằng mock.
+- Đã kiểm tra gọi thoại khách → nhân viên, video nhân viên → khách, nhận khi đóng chat, bật/tắt micrô và camera, đóng chat vẫn giữ cuộc gọi, giao diện 390px, từ chối/hủy, quyền thiết bị bị từ chối, thiếu thiết bị, hủy trong lúc chờ quyền (stream trả về muộn vẫn được dừng), không trả lời, mất heartbeat và tải lại trang. Sau kết thúc, media tracks ở trạng thái `ended` và phần tử media không giữ stream.
+- `tools/check_chat_ui.py`: đạt lại sau tích hợp nút gọi, gồm trao đổi thật hai chiều, FAQ theo bước, gửi hồ sơ đến hàng đợi nhân viên, nhận xử lý và tiếp tục chat.
+- Ảnh giao diện và báo cáo: `output/kiem_thu_cuoc_goi/`. **Chưa kiểm thử âm thanh/camera vật lý, HTTPS/TURN hay hai mạng Internet khác nhau.** STUN mặc định; TURN cần cấu hình khi triển khai ngoài máy local.
+- Cảnh báo `ResourceWarning: unclosed event loop` từ kiểm thử Gradio cũ vẫn còn; không làm thất bại bộ kiểm thử.
+
+## Chat khách hàng – nhân viên và tiếp nhận hồ sơ — 01/12/2026
+
+- Bổ sung icon nổi, báo số tin chưa đọc và 27 hướng dẫn tự động theo bước. Kiểm thử trình duyệt từng bước 0–5, chủ đề OCR cho cả tải ảnh/xác nhận thông tin, đổi chủ đề khi chuyển bước, giữ bản nháp tin nhắn, chọn câu hỏi không gửi tin thật, đưa câu hỏi vào ô chat không ghi đè nội dung và hướng dẫn theo dõi sau khi nộp: PASS. Đã xem ảnh trên máy tính/điện thoại; không có lỗi JavaScript. `tools/check_chat_ui.py` kiểm tra đồng thời chat thật giữa hai phiên.
+- Bỏ phần thông tin hoàn cảnh khỏi trang kết quả khách hàng và bỏ nút tải JSON. Nội dung tự luận vẫn lưu trong bản nộp để nhân viên xem xét.
+- Chat theo từng hồ sơ với tin nhắn HTTP/SQLite thật, hai phiên đăng nhập độc lập. Nhân viên có hàng đợi hỗ trợ bản nháp, riêng với hàng đợi hồ sơ đã gửi. Không tạo phản hồi tự động hoặc giả lập người trực. Dùng polling mỗi 2 giây, không phải WebSocket; tên người phụ trách không khẳng định người đó đang online.
+- Kiểm tra quyền chủ hồ sơ/nhân viên phụ trách, tiếp nhận đồng thời chỉ một người thành công, không lộ giấy tờ nháp, chống giả người gửi/CSRF, phân trang, chống gửi trùng khi thử lại, lưu sau khởi tạo lại kho dữ liệu và xóa cuộc trò chuyện cùng hồ sơ.
+- `tools/check_chat_ui.py`: PASS. Hai chiều nhận tin thật; giữ nội dung đang nhập, gửi lại sau lỗi, escape HTML, lịch sử sau tải lại, màn hình 390px. Hồ sơ gửi thành công xuất hiện ở nhân viên mà không bấm làm mới; nhận xử lý, xem bản nộp và chat tiếp thành công. Các mô hình eKYC chỉ được giả lập trong dữ liệu khởi tạo kiểm thử; chat không giả lập. Ảnh và kết quả ở `output/kiem_thu_chat/`.
+- Bộ kiểm thử Python: **122/122 đạt**, mã thoát 0. Kiểm tra toàn luồng sau sửa: **10/10 đạt**. Đã sửa trường hợp cập nhật danh sách còn giữ khóa thao tác sau khi xử lý hồ sơ xong; kiểm tra Back/lưu nháp khi giữ chậm yêu cầu tải danh sách đạt. Cảnh báo vòng lặp asyncio của kiểm thử Gradio cũ vẫn còn.
+
 ## Lưu ý an toàn và giao diện cảnh báo — 30/11/2026
 
 - Bổ sung bốn lưu ý trước bộ câu hỏi; phải xác nhận đã đọc mới được tiếp tục. Kiểm tra cả ở giao diện và API; lưu phiên bản nội dung, người xác nhận và thời điểm vào hồ sơ/bản nộp. Không tự xác nhận cho hồ sơ cũ.

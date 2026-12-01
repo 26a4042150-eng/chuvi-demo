@@ -2,6 +2,24 @@
 
 Bản minh họa Python có hai phân hệ khách hàng/nhân viên; không phê duyệt eKYC hoặc mở tài khoản ngân hàng thật.
 
+## Gọi thoại và video trong Liên hệ — 01/12/2026
+
+- Mở Liên hệ → chọn **Gọi thoại** hoặc **Gọi video**. Nhân viên cần tiếp nhận yêu cầu hỗ trợ trước; cả hai phía phải đăng nhập và mở ứng dụng. Cuộc gọi đến hiển thị cả khi khung chat đang đóng. Có nhận/từ chối, hủy khi đang gọi, tắt/bật micrô, tắt/bật camera và kết thúc. Gọi thoại không yêu cầu camera.
+- Chỉ xin quyền thiết bị khi người dùng bắt đầu hoặc nhận cuộc gọi. Không tự bật camera người nhận, không ghi âm/ghi hình. Kết thúc, đăng xuất hoặc rời trang sẽ dừng thiết bị; khi mất liên lạc với máy chủ, heartbeat hết hạn để dọn cuộc gọi. Mỗi tài khoản chỉ tham gia một cuộc gọi tại một thời điểm.
+- Dùng WebRTC truyền media thực; máy chủ chỉ chuyển SDP/ICE qua API có xác thực và CSRF, polling mỗi giây. Người ngoài hồ sơ và nhân viên chưa nhận hỗ trợ không truy cập được tín hiệu. Nhận cuộc gọi đồng thời ở nhiều cửa sổ chỉ cho một cửa sổ thành công. Xóa hồ sơ sẽ xóa cuộc gọi liên quan; kết thúc sẽ xóa SDP/ICE, metadata được dọn sau 24 giờ khi có truy cập API cuộc gọi.
+- Thử trên máy hiện tại: mở hai trình duyệt hoặc một cửa sổ thường và một cửa sổ riêng tư, đăng nhập khách hàng và nhân viên, nhân viên tiếp nhận hỗ trợ rồi gọi. Cần micrô; video cần thêm camera. Bộ kiểm thử `tools/check_calls_ui.py` dùng thiết bị giả lập, nhưng thực sự truyền RTP và kiểm tra dữ liệu âm thanh/khung hình video ở cả hai phía.
+
+**Triển khai trên nhiều máy:** bản chạy mặc định chỉ lắng nghe `127.0.0.1`. Camera/micrô trên thiết bị khác cần truy cập cùng máy chủ qua HTTPS; không dùng HTTP với địa chỉ LAN để thay localhost. Mặc định sử dụng STUN Google, chưa có TURN. Để hỗ trợ các mạng NAT/tường lửa không kết nối trực tiếp được, quản trị viên cần cấu hình TURN trước khi triển khai Internet. Tham khảo [quyền truy cập camera/micrô](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) và [TURN trong WebRTC](https://webrtc.org/getting-started/turn-server).
+
+Đặt `CHUVI_ICE_SERVERS` thành mảng JSON RTCIceServer trước khi chạy máy chủ. Ví dụ cấu trúc (thay máy chủ và tài khoản bằng cấu hình thực):
+
+```powershell
+$env:CHUVI_ICE_SERVERS='[{"urls":"stun:stun.l.google.com:19302"},{"urls":["turn:turn.example.com:3478?transport=udp","turns:turn.example.com:5349?transport=tcp"],"username":"TURN_USER","credential":"TURN_PASSWORD"}]'
+.\CHAY_DEMO.bat
+```
+
+Thông tin truy cập TURN được cấp cho trình duyệt đã đăng nhập để kết nối; dùng tài khoản TURN có hạn mức/thời hạn phù hợp. Đặt `CHUVI_ICE_SERVERS=[]` khi chỉ kiểm thử kết nối nội bộ và muốn bỏ STUN ngoài. Chưa kiểm thử triển khai HTTPS/TURN hay cuộc gọi giữa hai mạng Internet trong lần cập nhật này.
+
 ## Bản mở rộng của Tín — 22/11/2026
 
 - Đăng ký khách hàng, đăng nhập và phân quyền ở máy chủ.
@@ -44,7 +62,13 @@ Sau khi đăng nhập, khách vào **Hồ sơ của tôi**, chỉ thấy danh s�
 
 Trong danh sách khách hàng, bấm **Chọn** để hiện ô chọn hình tròn ở từng hồ sơ. Có thể chọn nhiều hồ sơ ở mọi trạng thái (tối đa 100/lần); nút **Xóa (số lượng)** chỉ hiện khi đã chọn ít nhất một hồ sơ. **Bỏ chọn** thoát chế độ chọn. Trước khi xóa, hộp thoại liệt kê mã/trạng thái các hồ sơ và yêu cầu xác nhận. Xóa vĩnh viễn hồ sơ, ảnh, bản nộp, lịch sử và thông báo liên quan; hồ sơ đang xử lý cũng được gỡ khỏi hàng đợi của nhân viên. Chỉ chủ hồ sơ được xóa. Nếu một hồ sơ không thuộc tài khoản hoặc đã thay đổi revision, cả lượt xóa bị từ chối, không xóa một phần. Danh sách tự cập nhật vẫn giữ các lựa chọn chưa thay đổi.
 
-Các nháp đã có trước nâng cấp vẫn được giữ. Phiên nhập mới được lưu tạm phục vụ xử lý ảnh nhưng không hiện trong danh sách đến khi người dùng chọn lưu hoặc nộp. Khi đóng tab/tải lại trang đang nhập, trình duyệt hiện cảnh báo rời trang tiêu chuẩn; không tự chọn Lưu nháp. Danh sách hồ sơ và thông báo tự cập nhật mỗi 10 giây. Thông tin đầu trang dùng tên đăng nhập thay cho tên hiển thị nếu tên hiển thị trùng vai trò.
+Các nháp đã có trước nâng cấp vẫn được giữ. Phiên nhập mới được lưu tạm phục vụ xử lý ảnh nhưng không hiện trong danh sách đến khi người dùng chọn lưu hoặc nộp. Khi đóng tab/tải lại trang đang nhập, trình duyệt hiện cảnh báo rời trang tiêu chuẩn; không tự chọn Lưu nháp. Danh sách hồ sơ và thông báo tự cập nhật khoảng mỗi 2 giây khi trang đang hiển thị. Thông tin đầu trang dùng tên đăng nhập thay cho tên hiển thị nếu tên hiển thị trùng vai trò.
+
+Trong hồ sơ, khách bấm **Liên hệ nhân viên** để mở chat. Nhân viên thấy yêu cầu tại **Yêu cầu hỗ trợ và tin nhắn**, chọn **Tiếp nhận hỗ trợ** để trao đổi. Tin nhắn gửi qua API và lưu SQLite thật, tự kiểm tra tin mới mỗi 2 giây; mở lại vẫn xem được lịch sử. Không có chatbot hay phản hồi nhân viên giả lập. Khi gửi lỗi, nội dung được giữ để thử lại; gửi lại cùng mã không tạo tin trùng. Chỉ chủ hồ sơ và nhân viên phụ trách chat được đọc/gửi; hỗ trợ bản nháp không cấp quyền xem giấy tờ. Việc mở chat không tự lưu nháp hay nộp hồ sơ. Hủy/xóa hồ sơ xóa cả cuộc trò chuyện.
+
+Khi khách **Gửi hồ sơ** thành công, hồ sơ và thông báo xuất hiện ở hàng đợi nhân viên. Nhân viên bấm **Nhận xử lý** để xem bản nộp; từ đó cuộc trò chuyện thuộc nhân viên nhận hồ sơ. Chat và gửi hồ sơ là hai thao tác riêng. Hồ sơ kiểm thử bỏ qua camera vẫn liên hệ được nhưng chưa được gửi nếu chưa đạt điều kiện đối chiếu. Hai bên cần kết nối cùng máy chủ ChủVí; địa chỉ `127.0.0.1` dùng để thử hai trình duyệt trên cùng máy, không phải địa chỉ truy cập từ máy khác.
+
+Icon liên hệ nổi ở góc dưới màn hình có phần **Gợi ý hỗ trợ** theo bước đang thực hiện. Bộ 27 câu hỏi/hướng dẫn được biên soạn sẵn, hiển thị nhãn **Hướng dẫn tự động**, không giả làm phản hồi của nhân viên. Khi chuyển bước, chủ đề gợi ý tự đổi; nội dung chat đang nhập vẫn được giữ. Bấm **Hỏi nhân viên về vấn đề này** để thêm câu hỏi và tên bước vào ô tin nhắn, sau đó chủ động bấm **Gửi**. Chọn gợi ý không tự gửi câu hỏi vào lịch sử chat. Có thể thu gọn gợi ý để tiếp tục trao đổi.
 
 Phần **Cảnh báo** mở đầu bằng bốn lưu ý an toàn. Khách hàng tích **Tôi đã đọc và hiểu các lưu ý an toàn trên**, rồi bấm **Tiếp tục** để mở bộ bảy câu hỏi Có/Không. Xác nhận lưu theo hồ sơ, kèm phiên bản nội dung, thời điểm và người xác nhận; tải lại không phải tích lại. API cũng kiểm tra xác nhận trước khi đánh giá và gửi hồ sơ. Bản nộp lưu nội dung đã xác nhận để đối chiếu. Câu hỏi có tiến độ trả lời, báo lỗi tại câu còn thiếu và tự luận theo hoàn cảnh; kết quả trình bày mức cảnh báo, dấu hiệu và khuyến nghị. Quy tắc chấm điểm `ChuVi-context-1.0` giữ nguyên.
 

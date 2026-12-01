@@ -7,10 +7,13 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from fastapi import FastAPI, Request
+from typing import Literal
+from fastapi import FastAPI, Request, Query
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from case_store import CaseStore, CaseError, STATUSES
+from chat_store import ChatStore
+from call_store import CallStore
 import workflow as flow
 import risk_rules
 
@@ -39,17 +42,68 @@ class ProfileSelection(BaseModel):
     id: str=Field(pattern=r'^[a-f0-9]{32}$')
     revision: int=Field(ge=0)
 
+class ChatMessage(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    body: str=Field(min_length=1,max_length=2000)
+    client_id: str=Field(pattern=r'^[a-zA-Z0-9_-]{16,80}$')
+
+class ChatRead(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    last_id: int=Field(ge=0)
+
 class DeleteProfiles(BaseModel):
     model_config=ConfigDict(extra='forbid')
     profiles: list[ProfileSelection]=Field(min_length=1,max_length=100)
 
+class CallDevice(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    device: str=Field(pattern=r'^[a-zA-Z0-9_-]{16,80}$')
+
+class RemoveDocumentImage(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    revision: int=Field(ge=0)
+
+class CallStart(CallDevice):
+    mode: Literal['audio','video']
+
+class CallAction(CallDevice):
+    action: Literal['accept','end','heartbeat']
+
+class SessionDescription(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    type: Literal['offer','answer']
+    sdp: str=Field(min_length=1,max_length=60000)
+
+class IceCandidate(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    candidate: str=Field(max_length=4096)
+    sdpMid: str|None=Field(default=None,max_length=80)
+    sdpMLineIndex: int|None=Field(default=None,ge=0,le=32)
+    usernameFragment: str|None=Field(default=None,max_length=256)
+
+class CallSignal(CallDevice):
+    nonce: str=Field(pattern=r'^[a-zA-Z0-9_-]{16,80}$')
+    kind: Literal['offer','answer','candidate']
+    payload: SessionDescription|IceCandidate
+
+    @model_validator(mode='after')
+    def check_kind(self):
+        if self.kind=='candidate':
+            if not isinstance(self.payload,IceCandidate):raise ValueError('Invalid candidate')
+        elif not isinstance(self.payload,SessionDescription) or self.payload.type!=self.kind:
+            raise ValueError('Invalid session description')
+        return self
+
 def create_app(data_dir=None):
     folder=Path(data_dir or DATA).resolve()
     store=CaseStore(folder/'chuvi.sqlite3')
+    chats=ChatStore(store)
+    calls=CallStore(chats)
     uploads=folder/'uploads'
     uploads.mkdir(exist_ok=True)
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     app.state.store=store
+    app.state.ice_servers=json.loads(os.environ.get('CHUVI_ICE_SERVERS','[{"urls":"stun:stun.l.google.com:19302"}]'))
     engine_lock=threading.RLock()
     def warmup_identity():
         import engines
@@ -84,7 +138,7 @@ def create_app(data_dir=None):
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['Referrer-Policy']='no-referrer'
         response.headers['X-Frame-Options']='DENY'
-        response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'"
+        response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'"
         return response
 
     def user(request):
@@ -99,7 +153,7 @@ def create_app(data_dir=None):
 
     @app.get('/static/{filename}')
     def static(filename:str):
-        if filename not in ('portal.js','portal.css'):
+        if filename not in ('portal.js','portal.css','portal_chat.js','portal_calls.js'):
             raise CaseError('Không tìm thấy.',404)
         return FileResponse(ROOT/'portal_web'/filename)
 
@@ -144,6 +198,55 @@ def create_app(data_dir=None):
     def questionnaire(request:Request):
         user(request)
         return risk_rules.catalog()
+
+    @app.get('/api/chats')
+    def chat_list(request:Request):
+        return {'conversations':chats.list(user(request))}
+
+    @app.post('/api/profiles/{pid}/chat/open')
+    def chat_open(pid:str,request:Request):
+        return chats.open(pid,user(request))
+
+    @app.post('/api/profiles/{pid}/chat/claim')
+    def chat_claim(pid:str,request:Request):
+        return chats.claim(pid,user(request))
+
+    @app.get('/api/profiles/{pid}/chat')
+    def chat_messages(pid:str,request:Request,after:int=Query(default=0,ge=0)):
+        return chats.messages(pid,user(request),after)
+
+    @app.post('/api/profiles/{pid}/chat/messages')
+    def chat_send(pid:str,body:ChatMessage,request:Request):
+        return chats.send(pid,user(request),body.body,body.client_id)
+
+    @app.post('/api/profiles/{pid}/chat/read')
+    def chat_read(pid:str,body:ChatRead,request:Request):
+        return chats.read(pid,user(request),body.last_id)
+
+    @app.get('/api/calls/config')
+    def call_config(request:Request):
+        user(request)
+        return {'iceServers':app.state.ice_servers}
+
+    @app.get('/api/calls')
+    def call_list(request:Request):
+        return {'calls':calls.active(user(request))}
+
+    @app.post('/api/profiles/{pid}/calls')
+    def call_start(pid:str,body:CallStart,request:Request):
+        return calls.start(pid,user(request),body.mode,body.device)
+
+    @app.get('/api/calls/{cid}')
+    def call_poll(cid:str,request:Request,device:str=Query(pattern=r'^[a-zA-Z0-9_-]{16,80}$'),after:int=Query(default=0,ge=0)):
+        return calls.poll(cid,user(request),device,after)
+
+    @app.post('/api/calls/{cid}/action')
+    def call_action(cid:str,body:CallAction,request:Request):
+        return calls.action(cid,user(request),body.device,body.action)
+
+    @app.post('/api/calls/{cid}/signals')
+    def call_signal(cid:str,body:CallSignal,request:Request):
+        return calls.signal(cid,user(request),body.device,body.nonce,body.kind,body.payload.model_dump())
 
     @app.post('/api/profiles')
     def new_profile(request:Request):
@@ -219,6 +322,29 @@ def create_app(data_dir=None):
                 raise CaseError('Không tìm thấy ảnh.',404)
         return FileResponse(path,media_type='image/jpeg')
 
+    @app.post('/api/profiles/{pid}/document-preview/{side}/remove')
+    def remove_document_image(pid:str,side:Literal['front','back'],body:RemoveDocumentImage,request:Request):
+        actor=user(request)
+        row=store.get(pid,actor,True)
+        state=json.loads(row['state_json'])
+        flow.require(state,True,'Cần đồng ý trước khi thay đổi ảnh.')
+        previous=state.get('document') or {}
+        other='back' if side=='front' else 'front'
+        state=flow.invalidate(state,1)
+        state['document']={'status':'incomplete','fields':{},'rows':[],
+                           **{key:previous[key] for key in (other,other+'_preview') if previous.get(key)}}
+        store.save_state(pid,actor,body.revision,state)
+        return store.detail(pid,actor)
+
+    def stored_document_image(state,side,pid):
+        value=(state.get('document') or {}).get(side)
+        if not value:return None
+        path=Path(value).resolve()
+        if path.parent!=uploads.resolve() or not path.is_file():return None
+        with store.connection() as c:
+            if not c.execute('SELECT 1 FROM assets WHERE profile_id=? AND filename=?',(pid,path.name)).fetchone():return None
+        return str(path)
+
     def save_document_preview(rgb,pid,actor):
         from PIL import Image
         key=secrets.token_hex(24)+'.jpg'
@@ -284,8 +410,13 @@ def create_app(data_dir=None):
         state=json.loads(row['state_json'])
         if kind=='documents':
             flow.require(state,True,'Cần đồng ý trước khi tải ảnh.')
-            front=await save_upload(form.get('front'),pid,actor)
-            back=await save_upload(form.get('back'),pid,actor)
+            sources={side:form.get(side) for side in ('front','back')}
+            existing={side:stored_document_image(state,side,pid) for side in sources}
+            provided={side:bool(getattr(sources[side],'filename',None)) for side in sources}
+            if any(not provided[side] and not existing[side] for side in sources):
+                raise CaseError('Vui lòng chọn đủ ảnh mặt trước và mặt sau.')
+            front=await save_upload(sources['front'],pid,actor) if provided['front'] else existing['front']
+            back=await save_upload(sources['back'],pid,actor) if provided['back'] else existing['back']
             def process():
                 with engine_lock:
                     result,previews=flow.process_documents(state,front,back)

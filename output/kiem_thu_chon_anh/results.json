@@ -1,0 +1,19 @@
+{
+  "result": "PASS",
+  "checks": [
+    "drag/drop both sides and immediate preview",
+    "remove selected file",
+    "required field focus",
+    "invalid format, oversize and corrupt image",
+    "keyboard file selection",
+    "reject multiple files",
+    "block drop and remove during OCR",
+    "remove saved image invalidates OCR",
+    "preserve other pending file",
+    "removed image stays removed after reload",
+    "replace one side with other saved image",
+    "mobile layout"
+  ],
+  "javascript_errors": [],
+  "ocr": "mocked; browser, HTTP and storage real"
+}

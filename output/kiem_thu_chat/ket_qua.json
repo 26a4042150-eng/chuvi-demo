@@ -1,0 +1,26 @@
+{
+  "result": "PASS",
+  "mode": "Two independent sessions; real chat API and SQLite; synthetic identity setup only",
+  "checks": [
+    "contact before submission",
+    "staff support queue",
+    "two-way messages",
+    "draft input preserved",
+    "failed send retry",
+    "HTML escape",
+    "reload history",
+    "mobile layout",
+    "submitted profile appears without refresh",
+    "staff receives profile and continues chat",
+    "floating icon and unread badge",
+    "chat and input retained across steps",
+    "conversation picker",
+    "logout hides contact",
+    "contextual FAQ for every workflow step",
+    "automatic answer clearly labelled",
+    "FAQ does not send staff messages",
+    "question handoff preserves input"
+  ],
+  "observed_reply_seconds": 1.849,
+  "javascript_errors": []
+}

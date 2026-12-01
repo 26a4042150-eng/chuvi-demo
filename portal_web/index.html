@@ -1,4 +1,4 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChủVí · Hồ sơ của bạn</title><link rel="stylesheet" href="/static/portal.css"><script src="/static/portal.js" defer></script></head><body>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChủVí · Hồ sơ của bạn</title><link rel="stylesheet" href="/static/portal.css"><script src="/static/portal_chat.js" defer></script><script src="/static/portal_calls.js" defer></script><script src="/static/portal.js" defer></script></head><body>
 <header><a href="/" class="brand">ChủVí<span>ĐỊNH DANH CÓ CHỦ ĐỘNG</span></a><div id="identity">Hỗ trợ đăng ký và xem xét hồ sơ</div><button id="logout" hidden>Đăng xuất</button></header>
 <div id="message" role="status" aria-live="polite"></div>
 <main><section id="auth" class="auth"><div><p class="eyebrow">CHỦ ĐỘNG TỪ BƯỚC ĐẦU TIÊN</p><h1>Hồ sơ rõ ràng.<br>Hỗ trợ đúng lúc.</h1><p>Hoàn thiện thông tin, nhận cảnh báo và theo dõi phản hồi từ nhân viên trong cùng một nơi.</p><p class="muted">Bản thực hành. Không mở tài khoản ngân hàng thật và không thay thế xác minh của ngân hàng.</p></div><div class="card"><h2>Đăng nhập ChủVí</h2><form id="login"><label>Tên đăng nhập<input name="username" autocomplete="username" required maxlength="80"></label><label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label><button class="primary">Đăng nhập</button></form><details><summary>Chưa có tài khoản? Đăng ký khách hàng</summary><form id="register"><label>Tên hiển thị<input name="name" required maxlength="80" autocomplete="name"></label><label>Tên đăng nhập<input name="username" required minlength="3" maxlength="80" autocomplete="username"></label><label>Mật khẩu (ít nhất 6 ký tự)<input type="password" name="password" required minlength="6" maxlength="128" autocomplete="new-password"></label><button>Tạo tài khoản khách hàng</button></form></details><p class="muted">Nhân viên sử dụng tài khoản được cấp riêng.</p></div></section>
@@ -6,6 +6,7 @@
  <section id="list-view">
   <div class="toolbar"><div><p class="eyebrow" id="role-label"></p><h1 id="page-title" tabindex="-1">Hồ sơ của tôi</h1></div><button id="new-profile" class="primary">＋ Tạo hồ sơ</button></div>
   <div class="layout"><section class="card"><div class="list-heading"><h2 id="list-title">Danh sách hồ sơ</h2><div class="list-controls"><span id="selected-count" class="muted" aria-live="polite" hidden></span><button id="delete-selected" class="danger" hidden>Xóa</button><button id="select-profiles" aria-pressed="false" hidden>Chọn</button></div></div><div id="profiles"></div></section><aside class="card"><h2>Thông báo</h2><ul id="notifications" aria-label="Danh sách thông báo"></ul></aside></div>
+  <section id="chat-inbox" class="card"><h2 id="chat-inbox-title">Trao đổi với nhân viên</h2><div id="chat-threads"></div></section>
  </section>
  <section id="profile-view" class="profile-view" hidden>
   <button id="back-to-list" class="back-link">← Hồ sơ của tôi</button>
@@ -29,4 +30,24 @@
  <p id="delete-profiles-error" role="alert"></p>
  <div class="actions"><button id="delete-profiles-cancel" autofocus>Hủy</button><button id="delete-profiles-confirm" class="danger">Xóa hồ sơ</button></div>
 </dialog>
-<footer>ChủVí · Giữ quyền kiểm soát tài khoản của bạn. Không cung cấp mật khẩu hoặc OTP trong hồ sơ.</footer></body></html>
+<button id="chat-launcher" class="chat-launcher" aria-label="Liên hệ nhân viên" title="Liên hệ nhân viên" aria-controls="chat-panel chat-menu" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M7 9h8M7 13h5"/></svg><span id="chat-launcher-unread" hidden></span></button>
+<section id="chat-menu" class="chat-menu" aria-labelledby="chat-menu-title" hidden><h2 id="chat-menu-title">Liên hệ nhân viên</h2><p>Chọn hồ sơ cần trao đổi.</p><div id="chat-menu-items"></div></section>
+<section id="chat-panel" class="chat-panel" aria-labelledby="chat-title" hidden>
+ <div class="chat-header"><div><h2 id="chat-title">Trao đổi về hồ sơ</h2><p id="chat-person"></p></div><button id="chat-close" aria-label="Đóng trò chuyện">×</button></div>
+ <div class="chat-call-actions"><button id="call-audio" type="button" title="Gọi thoại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H4a1 1 0 0 0-1 1c0 9 8 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a15 15 0 0 1-7-7l2-2Z"/></svg>Gọi thoại</button><button id="call-video" type="button" title="Gọi video"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="12" height="14" rx="3"/><path d="m15 10 6-4v12l-6-4Z"/></svg>Gọi video</button></div>
+ <p id="chat-connection" class="chat-connection" role="status"></p>
+ <details id="chat-help" class="chat-help" hidden open><summary id="chat-help-title">Gợi ý hỗ trợ</summary><div class="chat-help-content"><p class="chat-help-prompt">Bạn đang gặp vấn đề gì?</p><div id="chat-help-questions"></div><section id="chat-help-answer" class="chat-help-answer" aria-live="polite" hidden></section></div></details>
+ <div id="chat-messages" class="chat-messages" role="log" aria-label="Nội dung trò chuyện" aria-live="polite" aria-relevant="additions text"></div>
+ <button id="chat-new-messages" hidden>Có tin nhắn mới ↓</button>
+ <p id="chat-error" role="alert"></p>
+ <form id="chat-form"><label for="chat-input">Tin nhắn</label><textarea id="chat-input" rows="2" maxlength="2000" required placeholder="Nhập nội dung cần trao đổi…"></textarea><div class="chat-compose-footer"><small>Enter để gửi · Shift + Enter để xuống dòng</small><button id="chat-send" class="primary">Gửi</button></div></form>
+</section>
+<footer>ChủVí · Giữ quyền kiểm soát tài khoản của bạn. Không cung cấp mật khẩu hoặc OTP trong hồ sơ.</footer><section id="call-panel" class="call-panel" role="region" aria-labelledby="call-title" hidden>
+ <div class="call-heading"><div><h2 id="call-title">Cuộc gọi</h2><p id="call-peer"></p></div><button id="call-close" type="button" aria-label="Đóng cửa sổ cuộc gọi" hidden>×</button></div>
+ <p id="call-status" class="call-status" role="status" aria-live="polite"></p>
+ <div id="call-media" class="call-media" hidden><video id="call-remote" autoplay playsinline aria-label="Hình ảnh người đang trao đổi"></video><video id="call-local" autoplay playsinline muted aria-label="Hình ảnh của bạn"></video></div>
+ <button id="call-play" type="button" hidden>Bật âm thanh cuộc gọi</button>
+ <div class="call-incoming-actions"><button id="call-accept" type="button" class="primary" hidden>Nhận cuộc gọi</button><button id="call-decline" type="button" class="call-danger" hidden>Từ chối</button></div>
+ <div id="call-controls" class="call-controls" hidden><button id="call-mute" type="button" aria-pressed="false">Tắt micrô</button><button id="call-camera-toggle" type="button" aria-pressed="false">Tắt camera</button><button id="call-end" type="button" class="call-danger">Kết thúc</button></div>
+</section>
+</body></html>

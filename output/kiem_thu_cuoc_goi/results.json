@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "mode": "Real HTTP/SQLite signaling and real WebRTC RTP; synthetic camera and microphone; local network only",
+  "checks": [
+    "Voice: incoming outside chat, two-way real audio RTP, microphone toggle and cleanup PASS",
+    "Video: reverse direction, decoded video/audio both sides, camera toggle, chat closure, mobile PASS",
+    "Decline before requesting recipient camera/microphone PASS",
+    "Cancel ringing call PASS",
+    "Permission denied: clear error and no dangling call PASS",
+    "Missing camera or microphone: actionable error PASS",
+    "Cancel during permission prompt stops late media and never dials PASS",
+    "Unanswered timeout releases devices on both clients PASS",
+    "Heartbeat loss terminates both peers and stops media PASS",
+    "Reload ends peer call and releases microphone PASS"
+  ],
+  "javascript_errors": []
+}

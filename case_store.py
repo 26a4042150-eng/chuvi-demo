@@ -56,6 +56,20 @@ class CaseStore:
               filename TEXT NOT NULL, created REAL NOT NULL);
             CREATE INDEX IF NOT EXISTS profile_owner ON profiles(owner_id);
             CREATE INDEX IF NOT EXISTS notification_user ON notifications(user_id,created);
+            CREATE TABLE IF NOT EXISTS conversations(
+              profile_id TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+              assigned_id TEXT REFERENCES users(id), created REAL NOT NULL, updated REAL NOT NULL);
+            CREATE TABLE IF NOT EXISTS chat_messages(
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              profile_id TEXT NOT NULL REFERENCES conversations(profile_id) ON DELETE CASCADE,
+              sender_id TEXT NOT NULL REFERENCES users(id), client_id TEXT NOT NULL,
+              body TEXT NOT NULL, created REAL NOT NULL,
+              UNIQUE(profile_id,sender_id,client_id));
+            CREATE INDEX IF NOT EXISTS chat_profile_sequence ON chat_messages(profile_id,id);
+            CREATE TABLE IF NOT EXISTS chat_reads(
+              profile_id TEXT NOT NULL REFERENCES conversations(profile_id) ON DELETE CASCADE,
+              user_id TEXT NOT NULL REFERENCES users(id), last_id INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY(profile_id,user_id));
             ''')
             # Existing drafts stay visible; new editing sessions require explicit save.
             if 'draft_saved' not in {r['name'] for r in c.execute('PRAGMA table_info(profiles)')}:

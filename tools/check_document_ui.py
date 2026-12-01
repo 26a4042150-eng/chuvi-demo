@@ -78,9 +78,9 @@ def main():
             page.locator('#agree').check()
             page.locator('#file-front').set_input_files(str(inputs['front']))
             expect(page.locator('#review')).to_be_hidden()
-            page.locator('#read-documents').click()
-            expect(page.locator('#file-back')).to_be_focused()
-            # Clearing the unprocessed selection restores the saved normalized preview.
+            # Replacing one side may reuse the other saved image.
+            expect(page.locator('#file-back')).to_have_js_property('required',False)
+            # Cancelling the native file picker selection restores the saved normalized preview.
             page.locator('#file-front').set_input_files([])
             expect(page.locator('#review')).to_be_visible()
             page.once('dialog',lambda d:d.accept());page.reload()
@@ -97,13 +97,13 @@ def main():
             page.locator('#continue-risk').click()
             page.locator('#safety-agree').check()
             page.locator('#read-safety-notice').click()
-            page.locator('#risk button').click()
+            page.locator('#risk-next').click()
             expect(page.locator('#risk input[type=radio]').first).to_be_focused()
             expect(page.locator('#risk .risk-question.field-invalid')).to_have_count(7)
             shot('04_thieu_thong_tin.png')
             for choice in page.locator('#risk input[value=Không]').all():choice.check()
             expect(page.locator('#risk .risk-question.field-invalid')).to_have_count(0)
-            page.locator('#risk button').click()
+            page.locator('#risk-next').click()
             page.locator('#submit').click()
             expect(page.locator('#ack')).to_be_focused()
             expect(page.locator('#ack')).to_have_attribute('aria-invalid','true')

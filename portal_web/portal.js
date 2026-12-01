@@ -22,7 +22,7 @@ async function confirmLeaveDraft(){
   dialog.oncancel=e=>{e.preventDefault();if(!busy)finish(false);};
   for(const [id,action] of [['leave-save','save_draft'],['leave-discard','discard_draft']])$(id).onclick=async()=>{
    if(busy)return;busy=true;buttons.forEach(b=>b.disabled=true);
-   try{await api(`/api/profiles/${profile.id}/action`,{action,revision:profile.revision,...(action==='save_draft'?draftAnswers():{})});current=null;finish(true);}
+   try{await api(`/api/profiles/${profile.id}/action`,{action,revision:profile.revision,...(action==='save_draft'?draftAnswers():{})});if(action==='discard_draft'&&chatSession?.pid===profile.id)closeChat();current=null;finish(true);}
    catch(e){$('leave-error').textContent=e.message;}
    finally{busy=false;buttons.forEach(b=>b.disabled=false);}
   };
@@ -55,15 +55,16 @@ function validateForm(form){
 function requireAgreement(field,message){if(field.checked)return true;fieldError(field,message);say(message);focusField(field);return false;}
 async function api(path,body,method){
  const options={method:method||(body?'POST':'GET'),credentials:'same-origin',headers:{}};
+ if(path.includes('/chat')||path.includes('/calls'))options.signal=AbortSignal.timeout(15000);
  if(options.method!=='GET')options.headers['X-CSRF-Token']=me?.csrf||'';
  if(body instanceof FormData)options.body=body;
  else if(body){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body);}
  const res=await fetch(path,options);const data=await res.json();
- if(!res.ok){if(res.status===401&&me){me=null;showAuth();}throw Error(data.error||(res.status===422?'Thông tin nhập chưa hợp lệ.':'Không thực hiện được yêu cầu.'));}
+ if(!res.ok){if(res.status===401&&me){me=null;showAuth();}const error=Error(data.error||(res.status===422?'Thông tin nhập chưa hợp lệ.':'Không thực hiện được yêu cầu.'));error.status=res.status;throw error;}
  return data;
 }
 function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;portraitBlob=null;}
-function showAuth(){releasePreviews();profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
+function showAuth(){resetCalls();resetChats();releasePreviews();profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
 async function boot(forceList=false){
  try{me=await api('/api/me');}catch(e){showAuth();return;}
  $('auth').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=identityLabel(me);$('role-label').textContent=me.role==='staff'?'PHÂN HỆ NGÂN HÀNG':'PHÂN HỆ KHÁCH HÀNG';$('page-title').textContent=me.role==='staff'?'Tiếp nhận và xử lý':'Hồ sơ của tôi';$('list-title').textContent=me.role==='staff'?'Hàng đợi và hồ sơ được giao':'Danh sách hồ sơ';$('new-profile').hidden=me.role!=='customer';$('back-to-list').textContent=me.role==='staff'?'← Danh sách hồ sơ':'← Hồ sơ của tôi';
@@ -105,14 +106,14 @@ async function refresh(){
  if(!me||deletingProfiles||$('delete-profiles-dialog').open)return;
  const actor=me.id,sequence=++refreshSequence,data=await api('/api/profiles');
  if(me?.id!==actor||sequence!==refreshSequence||$('delete-profiles-dialog').open)return;
- statuses=data.statuses;profileRows=data.profiles;
+ const rowsChanged=JSON.stringify(profileRows)!==JSON.stringify(data.profiles);statuses=data.statuses;profileRows=data.profiles;
  let changed=false;
  for(const [id,selected] of selectedProfiles){
   const p=profileRows.find(p=>p.id===id);
   if(!p||p.revision!==selected.revision){selectedProfiles.delete(id);changed=true;}
  }
  if(changed)say('Một số hồ sơ đã thay đổi hoặc bị xóa nên được bỏ chọn. Hãy kiểm tra lại danh sách.');
- renderProfileRows();await refreshNotices();
+ if(rowsChanged||changed||!$('profiles').childElementCount)renderProfileRows();await Promise.all([refreshNotices(),refreshChats()]);
 }
 function openDeleteProfiles(){
  if(me?.role!=='customer'||!selectedProfiles.size)return;
@@ -132,6 +133,7 @@ function openDeleteProfiles(){
    const result=await api('/api/profiles/delete',{profiles:selection.map(p=>({id:p.id,revision:p.revision}))});
    if(me?.id!==actor){dialog.close();return;}
    const deleted=new Set(result.deleted);
+   if(chatSession&&deleted.has(chatSession.pid))closeChat();
    profileRows=profileRows.filter(p=>!deleted.has(p.id));
    resetSelection();renderProfileRows();dialog.close();
    deletingProfiles=false;await refresh();say('Đã xóa '+result.deleted.length+' hồ sơ.');
@@ -151,6 +153,7 @@ function showList(){releasePreviews();current=null;$('detail').hidden=true;$('de
 async function loadRoute(){
  if(!me)return;
  const visit=++navigationId,match=/^#\/ho-so\/([a-f0-9]{32})$/.exec(location.hash);stopCamera();say('');
+ $('chat-menu').hidden=true;if(match&&chatSession&&chatSession.pid!==match[1])closeChat();updateChatLauncher();
  if(!match){if(location.hash!=='#/ho-so')history.replaceState(null,'','#/ho-so');showList();return;}
  resetSelection();current=null;$('list-view').hidden=true;$('profile-view').hidden=false;$('detail').hidden=true;$('detail').replaceChildren();$('profile-loading').hidden=false;$('profile-title').textContent='Hồ sơ';window.scrollTo(0,0);
  try{const profile=await api('/api/profiles/'+match[1]);if(visit!==navigationId||!me)return;current=profile;render();$('profile-title').focus({preventScroll:true});}
@@ -166,7 +169,7 @@ async function createProfile(){
  finally{createPending=false;$('new-profile').disabled=false;if($('empty-create'))$('empty-create').disabled=false;}
 }
 async function safe(fn){say('');try{await fn();}catch(e){say(e.message);}}
-async function act(action,extra={}){writesPending++;try{const visit=navigationId,pid=current.id,actor=me.id;const result=await api(`/api/profiles/${pid}/action`,{action,revision:current.revision,...extra});if(me?.id!==actor)return;if(visit===navigationId&&current?.id===pid){current=result;stopCamera();render();}await refresh();}finally{writesPending--;}}
+async function act(action,extra={}){writesPending++;try{const visit=navigationId,pid=current.id,actor=me.id;const result=await api(`/api/profiles/${pid}/action`,{action,revision:current.revision,...extra});if(me?.id!==actor)return;if(visit===navigationId&&current?.id===pid){current=result;stopCamera();render();}}finally{writesPending--;}await refresh();}
 // Presentation copy for this released questionnaire; scoring and stored wording stay versioned.
 const riskCopy={
  'H1.1':['Bạn được yêu cầu mở tài khoản để làm nhiệm vụ nhận hoa hồng qua tin tuyển dụng trực tuyến?','Ví dụ: tin trên mạng xã hội, Telegram hoặc Zalo.','Mở tài khoản để làm nhiệm vụ nhận hoa hồng.'],
@@ -198,7 +201,7 @@ function updateEssays(){
  for(const e of questionnaire.essays){const active=e.id==='T1'?answers.every(a=>a==='Không'):e.triggers.some(id=>selected.has(id));const field=form.elements.namedItem(e.id);$('essay-'+e.id).hidden=!active;field.disabled=!active;if(!active)field.value='';}
  $('essay-fields').hidden=!questionnaire.essays.some(e=>!form.elements.namedItem(e.id).disabled);
 }
-function essayBox(a){if(!a)return '';return '<h3>Thông tin hoàn cảnh đã khai báo</h3>'+facts(a.essays);}
+function essayBox(a){if(!a||me?.role==='customer')return '';return '<h3>Thông tin hoàn cảnh đã khai báo</h3>'+facts(a.essays);}
 function acknowledgementBox(a){return a?`<div class="notice"><strong>Đã xác nhận đã đọc · ${when(a.at)}</strong><p>${esc(a.text)}</p><small>Mức ${esc(a.level)} · ${esc(a.rules_version)} · ${a.action==='withdraw'?'Hủy yêu cầu':'Nộp hồ sơ'}</small></div>`:'';}
 function facts(fields){return '<dl>'+Object.entries(fields||{}).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v||'Chưa có')}</dd>`).join('')+'</dl>';}
 function riskBox(r){
@@ -214,14 +217,48 @@ function identityResultBox(d){
  if(!result)return '';
  return `<section id="identity-result" class="notice ${result.status==='passed'?'':'warning'}" role="status" tabindex="-1"><h3>${esc(result.title)}</h3><p>${esc(result.message)}</p></section>`;
 }
+function documentUpload(side,label,d){
+ const url=d.document_previews?.[side];
+ return `<div class="document-upload"><label>${label}<input id="file-${side}" type="file" name="${side}" accept="image/jpeg,image/png" ${url?'':'required'}></label><div class="document-preview-wrap"><div id="drop-${side}" class="document-preview" role="button" tabindex="0" aria-label="Chọn hoặc kéo thả ảnh ${label.toLocaleLowerCase('vi')}"><img id="preview-${side}" draggable="false" alt="Ảnh ${label.toLocaleLowerCase('vi')}" ${url?'src="'+esc(url)+'"':'hidden'}><span id="empty-${side}" ${url?'hidden':''}>Kéo ảnh vào đây hoặc bấm để chọn</span></div><button type="button" id="remove-${side}" class="remove-document-image" aria-label="Bỏ ảnh ${label.toLocaleLowerCase('vi')}" title="Bỏ ảnh ${label.toLocaleLowerCase('vi')}" ${url?'':'hidden'}>×</button></div><p id="preview-caption-${side}" class="preview-caption" role="status">${url?'Ảnh đã xử lý':''}</p></div>`;
+}
+async function removeDocumentImage(side){
+ if(writesPending)return;
+ const input=$('file-'+side);
+ if(!current.draft.document_previews?.[side]){input.value='';input.dispatchEvent(new Event('change',{bubbles:true}));input.focus();return;}
+ const profile=current,visit=navigationId,actor=me.id;
+ const other=side==='front'?'back':'front',selected=$('file-'+other).files[0];
+ const controls=Array.from($('detail').querySelectorAll('button,input'),el=>[el,el.disabled]);
+ writesPending++;controls.forEach(([el])=>el.disabled=true);
+ try{
+  const result=await api(`/api/profiles/${profile.id}/document-preview/${side}/remove`,{revision:profile.revision});
+  if(me?.id!==actor||navigationId!==visit||current?.id!==profile.id)return;
+  current=result;render();
+  if(selected){const transfer=new DataTransfer();transfer.items.add(selected);$('file-'+other).files=transfer.files;$('file-'+other).dispatchEvent(new Event('change',{bubbles:true}));}
+  say('Đã bỏ ảnh. Vui lòng chọn ảnh thay thế.');$('file-'+side).focus();
+ }finally{writesPending--;controls.forEach(([el,disabled])=>{if(el.isConnected)el.disabled=disabled;});}
+}
 function documentsPanel(d){
  const complete=d.document_status==='complete';
- return `<section id="documents-step"><h3>Giấy tờ tùy thân</h3><p class="muted">Chọn ảnh rõ nét của hai mặt căn cước. Định dạng JPG, PNG; tối đa 8 MB mỗi ảnh.</p><form id="documents" novalidate><div class="document-uploads">${[['front','Mặt trước'],['back','Mặt sau']].map(([side,label])=>{const url=d.document_previews?.[side];return `<div class="document-upload"><label>${label}<input id="file-${side}" type="file" name="${side}" accept="image/jpeg,image/png" required></label><div class="document-preview"><img id="preview-${side}" alt="Ảnh ${label.toLocaleLowerCase('vi')}" ${url?'src="'+esc(url)+'"':'hidden'}><span id="empty-${side}" ${url?'hidden':''}>Chưa chọn ảnh</span></div><p id="preview-caption-${side}" class="preview-caption">${url?'Ảnh đã xử lý':''}</p></div>`;}).join('')}</div><button id="read-documents" class="primary" ${complete?'hidden':''}>Tiếp tục</button></form>${d.document_status&&!complete?'<p class="notice warning">'+esc(d.document_errors?.join(' ')||'Chưa đọc được đầy đủ thông tin. Vui lòng chọn lại ảnh rõ nét.')+'</p>':''}${complete?`<section id="ocr-review" class="ocr-review" aria-labelledby="review-heading" tabindex="-1"><div class="ocr-heading"><span class="ocr-icon" aria-hidden="true">✓</span><div><h3 id="review-heading">Thông tin trên giấy tờ</h3><p>Vui lòng đối chiếu thông tin trước khi tiếp tục.</p></div></div>${documentFacts(d.fields)}</section><p id="doc-change-notice" class="notice warning" role="status" hidden></p><label class="confirmation"><input type="checkbox" id="agree">Tôi xác nhận thông tin trên khớp với giấy tờ đã cung cấp.</label><button id="review" class="primary awaiting-consent">Tiếp tục</button>`:''}</section>`;
+ return `<section id="documents-step"><h3>Giấy tờ tùy thân</h3><p class="muted">Chọn ảnh rõ nét của hai mặt căn cước. Định dạng JPG, PNG; tối đa 8 MB mỗi ảnh.</p><form id="documents" novalidate><div class="document-uploads">${[['front','Mặt trước'],['back','Mặt sau']].map(([side,label])=>documentUpload(side,label,d)).join('')}</div><button id="read-documents" class="primary" ${complete?'hidden':''}>Tiếp tục</button></form>${d.document_status&&!complete?'<p class="notice warning">'+esc(d.document_errors?.join(' ')||'Chưa đọc được đầy đủ thông tin. Vui lòng chọn lại ảnh rõ nét.')+'</p>':''}${complete?`<section id="ocr-review" class="ocr-review" aria-labelledby="review-heading" tabindex="-1"><div class="ocr-heading"><span class="ocr-icon" aria-hidden="true">✓</span><div><h3 id="review-heading">Thông tin trên giấy tờ</h3><p>Vui lòng đối chiếu thông tin trước khi tiếp tục.</p></div></div>${documentFacts(d.fields)}</section><p id="doc-change-notice" class="notice warning" role="status" hidden></p><label class="confirmation"><input type="checkbox" id="agree">Tôi xác nhận thông tin trên khớp với giấy tờ đã cung cấp.</label><button id="review" class="primary awaiting-consent">Tiếp tục</button>`:''}</section>`;
+}
+function arrangeProfileActions(){
+ const detail=$('detail'), riskSubmit=detail.querySelector('#risk button.primary');
+ if(riskSubmit)riskSubmit.id='risk-next';
+ const actions=document.createElement('div');actions.className='actions profile-actions';
+ for(const id of ['consent','read-documents','review','continue-risk','read-safety-notice','risk-next','submit','back','leave-draft-button']){
+  const button=$(id);if(!button)continue;
+  // Preserve native submission and validation when placing form buttons in the footer.
+  const form=button.closest('form');
+  button.type=form?'submit':'button';if(form)button.setAttribute('form',form.id);
+  const parent=button.parentElement;actions.append(button);
+  if(parent.classList.contains('actions')&&!parent.children.length)parent.remove();
+ }
+ if(actions.children.length)detail.append(actions);
 }
 function documentFacts(fields={}){
  return '<dl class="document-facts">'+['Họ và tên','Số định danh','Ngày sinh','Đặc điểm nhận dạng'].map(k=>`<div><dt>${k}</dt><dd>${esc(fields[k]||(k==='Đặc điểm nhận dạng'?'Không có':'Chưa đọc được'))}</dd></div>`).join('')+'</dl>';
 }
-function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['draft','needs_info'].includes(p.status);$('profile-title').textContent=me.role==='staff'?'Xem xét hồ sơ':p.status==='needs_info'?'Bổ sung hồ sơ':editable?'Tạo hồ sơ':'Chi tiết hồ sơ';document.title=$('profile-title').textContent+' · ChủVí';let html=`<h2>Hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</h2>`;
+function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['draft','needs_info'].includes(p.status);$('profile-title').textContent=me.role==='staff'?'Xem xét hồ sơ':p.status==='needs_info'?'Bổ sung hồ sơ':editable?'Tạo hồ sơ':'Chi tiết hồ sơ';document.title=$('profile-title').textContent+' · ChủVí';const contactLabel=me.role==='customer'?'Liên hệ nhân viên':'Chat với khách hàng';let html=`<div class="profile-card-heading"><h2>Hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</h2><button id="contact-staff" class="contact-button" aria-label="${contactLabel}" title="${contactLabel}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M7 9h8M7 13h5"/></svg><span>${contactLabel}</span></button></div>`;
  if(!isDraft())html+=`<span class="badge">${esc(statuses[p.status])}</span><p class="muted">Kết quả không phải phê duyệt mở tài khoản ngân hàng.</p>`;
  if(d?.camera_test_skip)html+='<p class="notice warning test-mode-note"><strong>Hồ sơ kiểm thử · Chưa đối chiếu khuôn mặt</strong><br>Hoàn tất đối chiếu trước khi gửi hồ sơ.</p>';
  if(p.snapshot){html+=`<details ${editable?'':'open'}><summary>Bản đã nộp · phiên bản ${p.version}</summary>${facts({'Họ tên':p.snapshot.identity.name,'Ngày sinh':p.snapshot.identity.date_of_birth,'Số định danh':p.snapshot.identity.id_number||p.snapshot.identity.masked_id,'Đặc điểm nhận dạng':p.snapshot.identity.identifying_marks||'Không có'})}${analysisBox(p.snapshot.analysis)}${riskBox(p.snapshot.analysis.rules)}${essayBox(p.snapshot.assessment)}${acknowledgementBox(p.snapshot.acknowledgement)}</details>`;}
@@ -239,15 +276,16 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  }
  if(me.role==='staff'){if(p.status==='submitted')html+='<button id="receive" class="primary">Bắt đầu xem xét bản mới</button>';if(p.status==='in_review')html+='<label>Nội dung phản hồi cho khách hàng<textarea id="staff-note" maxlength="2000" rows="4" placeholder="Nêu rõ thông tin cần bổ sung hoặc kết quả và bước tiếp theo."></textarea></label><div class="actions"><button id="request-info">Yêu cầu bổ sung</button><button id="close-case" class="primary">Gửi kết quả và kết thúc</button></div>';}
  if(p.result)html+='<div class="notice"><h3>Kết quả xem xét</h3><p>'+esc(p.result)+'</p></div>';
- if(p.snapshot||d?.risk)html+='<div class="actions"><button id="download-report">Tải báo cáo kiểm tra (JSON)</button></div>';
  if(!isDraft())html+='<h3>Lịch sử xử lý</h3><ul class="timeline">'+p.events.map(e=>`<li><strong>${esc(statuses[e.kind]||e.kind)}</strong> · ${when(e.created)}<br>${esc(e.note)}</li>`).join('')+'</ul>';
  if(me.role==='customer'&&!['draft','closed','withdrawn'].includes(p.status)){const high=d?.risk?.level==='Cao'&&!d.questionnaire_outdated;if(high&&!(editable&&d.step===5))html+=`<label><input type="checkbox" id="withdraw-ack">${esc(d.risk.acknowledgement_text)}</label>`;html+=`<button id="withdraw" ${high?'disabled':''}>${high?'Tạm dừng / Hủy yêu cầu':'Rút yêu cầu'}</button>`;}
  if(isDraft())html+='<div class="actions"><button id="leave-draft-button">Lưu nháp / Hủy hồ sơ</button></div>';
- releasePreviews();$('detail').innerHTML=html;$('detail').hidden=false;$('refresh-profile').hidden=isDraft();
+ releasePreviews();$('detail').innerHTML=html;arrangeProfileActions();$('detail').hidden=false;$('refresh-profile').hidden=isDraft();
+ syncChatHelp();
  $('detail').querySelectorAll('form').forEach(form=>form.noValidate=true);
  if(d?.camera_test_skip){if($('continue-risk'))$('continue-risk').disabled=false;if($('submit'))$('submit').disabled=true;}
  const bind=(id,fn)=>{if($(id))$(id).onclick=()=>safe(fn);};
  bind('leave-draft-button',()=>navigate('#/ho-so'));
+ bind('contact-staff',()=>openChat(p.id));
  bind('read-safety-notice',()=>{if(!requireAgreement($('safety-agree'),'Vui lòng xác nhận đã đọc và hiểu các lưu ý an toàn.'))return;return act('read_safety_notice',{agreed:true});});
  if($('safety-agree'))$('safety-agree').onchange=()=>{$('read-safety-notice').classList.toggle('awaiting-consent',!$('safety-agree').checked);if($('safety-agree').checked)say('');};
  bind('consent',()=>{
@@ -262,26 +300,49 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  bind('submit',()=>{if(!requireAgreement($('ack'),'Vui lòng xác nhận đã đọc nội dung cảnh báo.'))return;return act('submit',{agreed:true});});
  bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>act('request_info',{note:$('staff-note').value}));bind('close-case',()=>act('close',{note:$('staff-note').value}));bind('withdraw',async()=>{if(confirm('Bạn muốn rút hồ sơ này? Lịch sử vẫn được lưu.'))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
  const ack=$('ack')||$('withdraw-ack');if(ack)ack.onchange=()=>{if($('submit'))$('submit').classList.toggle('awaiting-consent',!ack.checked);if($('withdraw')&&d?.risk?.level==='Cao')$('withdraw').disabled=!ack.checked;};
- bind('download-report',async()=>{const report=editable?d.analysis:(p.snapshot?.analysis||d?.analysis);const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='ChuVi-bao-cao-kiem-tra.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
  if($('documents')){
   const form=$('documents');
   form.onsubmit=e=>{e.preventDefault();safe(()=>upload('documents',new FormData(form)));};
   form.onchange=e=>{
    const input=e.target;if(input.type!=='file')return;
-   const side=input.name,file=input.files[0],img=$('preview-'+side),empty=$('empty-'+side);
+   const side=input.name,img=$('preview-'+side),empty=$('empty-'+side);let file=input.files[0];
+   clearFieldError(input);input.setCustomValidity('');
+   let error='';
+   if(file&&!(file.type==='image/jpeg'||file.type==='image/png'||!file.type&&/\.(jpe?g|png)$/i.test(file.name)))error='Vui lòng chọn ảnh JPG hoặc PNG.';
+   if(file&&file.size>8*1024*1024)error='Mỗi ảnh tối đa 8 MB.';
+   if(error){input.value='';file=null;input.setCustomValidity(error);fieldError(input,error);}
    if(previewURLs.has(side)){URL.revokeObjectURL(previewURLs.get(side));previewURLs.delete(side);}
+   img.onerror=null;empty.textContent='Kéo ảnh vào đây hoặc bấm để chọn';
    if(file){const url=URL.createObjectURL(file);previewURLs.set(side,url);img.src=url;img.hidden=false;empty.hidden=true;$('preview-caption-'+side).textContent='Ảnh đã chọn';
-    img.onerror=()=>{img.hidden=true;empty.hidden=false;empty.textContent='Không xem được ảnh';fieldError(input,'Tệp ảnh không hợp lệ. Vui lòng chọn JPG hoặc PNG.');};
+    img.onerror=()=>{if(img.getAttribute('src')!==url)return;img.hidden=true;empty.hidden=false;empty.textContent='Không xem được ảnh';input.setCustomValidity('Tệp ảnh không hợp lệ.');fieldError(input,'Tệp ảnh không hợp lệ. Vui lòng chọn JPG hoặc PNG.');};
    }else{img.onerror=null;const saved=d.document_previews?.[side];if(saved)img.src=saved;else img.removeAttribute('src');img.hidden=!saved;empty.hidden=!!saved;$('preview-caption-'+side).textContent=saved?'Ảnh đã xử lý':'';}
+   $('remove-'+side).hidden=!file&&!d.document_previews?.[side]&&!error;
    const pending=Array.from(form.querySelectorAll('input[type=file]')).some(f=>f.files.length);
    $('read-documents').hidden=d.document_status==='complete'&&!pending;
-   if(!pending&&d.document_status==='complete')form.querySelectorAll('input').forEach(clearFieldError);
+   if(!pending&&d.document_status==='complete')form.querySelectorAll('input').forEach(f=>{if(f.validity.valid)clearFieldError(f);});
    if($('review')){$('agree').checked=false;$('agree').disabled=pending;$('review').hidden=pending;$('review').classList.add('awaiting-consent');$('doc-change-notice').hidden=!pending;$('doc-change-notice').textContent='Ảnh đã thay đổi. Vui lòng đọc lại thông tin.';}
   };
+  for(const side of ['front','back']){
+   const zone=$('drop-'+side),input=$('file-'+side);let depth=0;
+   const available=()=>!writesPending&&!input.disabled;
+   zone.onclick=()=>{if(available())input.click();};
+   zone.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();if(available())input.click();}};
+   zone.ondragenter=e=>{e.preventDefault();if(available()){depth++;zone.classList.add('drag-over');}};
+   zone.ondragover=e=>{e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect=available()?'copy':'none';};
+   zone.ondragleave=e=>{e.preventDefault();depth=Math.max(0,depth-1);if(!depth)zone.classList.remove('drag-over');};
+   zone.ondrop=e=>{
+    e.preventDefault();depth=0;zone.classList.remove('drag-over');if(!available())return;
+    const files=e.dataTransfer?.files;if(!files?.length)return;
+    if(files.length!==1){say('Mỗi khung chỉ nhận một ảnh. Vui lòng kéo từng ảnh vào đúng mặt.');return;}
+    const transfer=new DataTransfer();transfer.items.add(files[0]);input.files=transfer.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+   };
+   $('remove-'+side).onclick=()=>safe(()=>removeDocumentImage(side));
+  }
   if($('review'))$('agree').onchange=()=>{$('review').classList.toggle('awaiting-consent',!$('agree').checked);};
  }
  if($('risk')){updateEssays();$('risk').onchange=updateEssays;$('risk').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);safe(()=>act('risk',{questionnaire_version:questionnaire.version,answers:questionnaire.questions.map(q=>fd.get(q.id)),essays:Object.fromEntries(questionnaire.essays.filter(q=>fd.has(q.id)).map(q=>[q.id,fd.get(q.id)]))}));};}
- bind('camera-start',async()=>{stopCamera();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});$('camera').srcObject=stream;});
+ bind('camera-start',async()=>{if(callSession)throw Error('Vui lòng kết thúc cuộc gọi trước khi chụp ảnh chân dung.');stopCamera();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:false});$('camera').srcObject=stream;});
  bind('camera-capture',async()=>{
   if(capturePending||writesPending)return;
   const v=$('camera');if(!v.videoWidth)throw Error('Hãy mở camera trước.');
@@ -321,16 +382,17 @@ async function upload(kind,fd){
     say(passed?'Đã có kết quả đối chiếu.':(result.draft?.identity_result?.title||'Chưa có kết quả so khớp. Hãy chụp và thử lại.'));
     if(target){target.setAttribute('tabindex','-1');target.style.scrollMarginTop=($('message').getBoundingClientRect().height+16)+'px';target.focus({preventScroll:true});target.scrollIntoView({behavior:'smooth',block:'start'});}
    }else say('Chưa đọc đủ thông tin giấy tờ. Kiểm tra ảnh và thử lại.');
-   await refresh();
   }finally{buttons.forEach(([b,disabled])=>b.disabled=disabled);}
  }finally{writesPending--;}
+ // Refreshing lists must not keep capturePending locked after the result is visible.
+ refresh().catch(error=>say(error.message));
 }
 document.querySelectorAll('form').forEach(form=>form.noValidate=true);
 document.addEventListener('submit',e=>{if(!validateForm(e.target)){e.preventDefault();e.stopImmediatePropagation();}},true);
 for(const event of ['input','change'])document.addEventListener(event,e=>{const f=e.target;if(f.matches('input,select,textarea')&&f.validity.valid&&(f.type!=='checkbox'||f.checked))clearFieldError(f);});
 $('login').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/login',data);e.target.reset();await boot(true);});};
 $('register').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/register',data);e.target.reset();say('Đã tạo tài khoản. Bạn có thể đăng nhập.');});};
-$('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;await api('/api/logout',{});me=null;history.replaceState(null,'','#/ho-so');showAuth();});
+$('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;await endCall();await api('/api/logout',{});me=null;history.replaceState(null,'','#/ho-so');showAuth();});
 $('select-profiles').onclick=()=>{selectingProfiles=!selectingProfiles;selectedProfiles.clear();renderProfileRows();};
 $('delete-selected').onclick=openDeleteProfiles;
 $('new-profile').onclick=()=>safe(createProfile);
@@ -347,6 +409,7 @@ window.addEventListener('hashchange',()=>{if(me)safe(async()=>{
  }
  await loadRoute();await refresh();
 });});
-setInterval(()=>{if(me)refresh().catch(e=>say(e.message));},10000);
+setInterval(()=>{if(me&&!document.hidden)refresh().catch(e=>say(e.message));},2000);
+document.addEventListener('visibilitychange',()=>{if(me&&!document.hidden){safe(refresh);pollChat();}});
 window.addEventListener('beforeunload',e=>{if(isDraft()){e.preventDefault();e.returnValue='';}else stopCamera();});
-boot();
+initChat();initCalls();boot();

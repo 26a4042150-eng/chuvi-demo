@@ -119,7 +119,7 @@ def main():
                     check('Tải hai ảnh / OCR giả lập / xác nhận')
                     page.locator('#documents input[name=front]').set_input_files('samples/front_ekyc_demo.png')
                     page.locator('#documents input[name=back]').set_input_files('samples/back_ekyc_demo.png')
-                    page.locator('#documents button').click()
+                    page.locator('#read-documents').click()
                     expect(page.locator('#ocr-review')).to_be_visible()
                     expect(page.locator('#review')).to_have_css('opacity','0.5')
                     page.locator('#agree').check()
@@ -145,7 +145,7 @@ def main():
                         question.locator('input[value=Có]' if i in yes else 'input[value=Không]').check()
                     for field in page.locator('#risk textarea:enabled').all():
                         field.fill(f'Dữ liệu kiểm thử lượt {number}; không phải hồ sơ thật.')
-                    page.locator('#risk button').click()
+                    page.locator('#risk-next').click()
                     expect(page.locator('.risk-level').last).to_have_text(f'Mức cảnh báo: {level}')
                     expect(page.locator('.risk-score').last).to_have_text(f'{score}/17 điểm')
                     done()
@@ -182,7 +182,7 @@ def main():
                         for choice in page.locator('#risk input[value=Không]').all():
                             choice.check()
                         page.locator('#risk textarea[name=T1]').fill('Đã bổ sung mục đích cá nhân.')
-                        page.locator('#risk button').click()
+                        page.locator('#risk-next').click()
                         page.locator('#ack').check()
                         page.locator('#submit').click()
                         expect(page.locator('#detail')).to_contain_text('Bản đã nộp · phiên bản 2')
