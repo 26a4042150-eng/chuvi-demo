@@ -8,13 +8,13 @@ YES = 'Có'
 NO = 'Không'
 UNKNOWN = 'Chưa rõ / Không muốn trả lời'
 
-MATCH_PERCENT_THRESHOLD = 60.0
+MATCH_PERCENT_THRESHOLD = 50.0
 
 def face_similarity(distance):
     """Display score, NOT a calibrated probability or another vendor's match score.
 
     Clip cosine similarity to [0,1], express as percent, and use the same
-    two-decimal value for display and decision so 60.00% never silently passes.
+    two-decimal value for display and decision so 50.00% never silently passes.
     """
     distance = float(distance)
     if not math.isfinite(distance) or not -1e-6 <= distance <= 2.000001:

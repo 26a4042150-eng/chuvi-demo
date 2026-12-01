@@ -213,12 +213,12 @@ def questionnaire_access(state):
 
 
 def open_risk(state):
-    require(state,questionnaire_access(state),'Điểm tương đồng phải trên 60% mới được tiếp tục. Hãy chụp lại ảnh rõ, chính diện rồi so khớp lại.')
+    require(state,questionnaire_access(state),f'Điểm tương đồng phải trên {MATCH_PERCENT_THRESHOLD:g}% mới được tiếp tục. Hãy chụp lại ảnh rõ, chính diện rồi so khớp lại.')
     s=deepcopy(state)
     return visit(s,4)
 
 def finish_risk(state,q1,q2,q3,q4,q5):
-    require(state,matching_passes(state.get('matching')),'Chưa đạt điểm tương đồng trên 60%. Hãy thử lại bước so khớp.')
+    require(state,matching_passes(state.get('matching')),f'Chưa đạt điểm tương đồng trên {MATCH_PERCENT_THRESHOLD:g}%. Hãy thử lại bước so khớp.')
     s=deepcopy(state)
     try:
         s['risk']=evaluate_rules(q1,q2,q3,q4,q5)

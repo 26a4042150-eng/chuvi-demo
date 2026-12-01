@@ -7,7 +7,7 @@ from unittest.mock import patch
 from PIL import Image
 import workflow as flow
 from core import YES,NO,UNKNOWN,face_similarity,display_face_score
-from app import build_app,document_card,matching_card,menu_items,forward_enabled
+from app import build_app,document_card,matching_card,menu_items,forward_enabled,process_identity_and_advance
 
 FIELDS={'Họ và tên':'NGƯỜI MẪU','Ngày sinh':'01/01/2000','Số định danh':'999123456789'}
 OCR={'fields':FIELDS,'rows':[['CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',.9],['CĂN CƯỚC CÔNG DÂN',.9],['Họ và tên',.9],['Ngày sinh',.9]],'preview':None,'notes':[],'seconds':.1}
@@ -66,11 +66,22 @@ class TestWorkflow(unittest.TestCase):
             match.assert_called_once()
             self.assertEqual(s['step'],3)
             self.assertEqual(s['unlocked_step'],3)
-            self.assertEqual(forward_enabled(s)[3],score<.4)
+            self.assertEqual(forward_enabled(s)[3],score<.5)
         with patch('workflow.inspect_portrait',side_effect=RuntimeError('model unavailable')),patch('workflow.compare_faces') as match:
             s=flow.process_identity(self.ready_portrait(),self.selfie)
         match.assert_not_called()
         self.assertFalse(forward_enabled(s)[3])
+
+    def test_process_identity_and_advance_jumps_to_step_5_only_on_match(self):
+        with patch('workflow.inspect_portrait',return_value=PORTRAIT), patch('workflow.compare_faces',return_value={**FACE,**face_similarity(.2)}):
+            passed=process_identity_and_advance(self.ready_portrait(),self.selfie)
+        self.assertEqual(passed['step'],4)
+        self.assertEqual(passed['unlocked_step'],4)
+
+        with patch('workflow.inspect_portrait',return_value=PORTRAIT), patch('workflow.compare_faces',return_value={**FACE,**face_similarity(.6)}):
+            failed=process_identity_and_advance(self.ready_portrait(),self.selfie)
+        self.assertEqual(failed['step'],3)
+        self.assertEqual(failed['unlocked_step'],3)
 
     def test_forward_button_requirements(self):
         s=flow.fresh_session()
@@ -167,7 +178,7 @@ class TestWorkflow(unittest.TestCase):
         self.assertIn('KIỂM TRA ĐỊNH DANH',flow.public_report(self.completed(False,True))['result'])
 
     def test_percent_boundary_gates_navigation_and_final_submission(self):
-        for distance,expected in [(.3999,True),(.4,False),(.4001,False),(.5,False)]:
+        for distance,expected in [(.4999,True),(.5,False),(.5001,False),(.6,False)]:
             with self.subTest(distance=distance), patch('workflow.compare_faces',return_value={**FACE,**face_similarity(distance),'distance':distance}):
                 s=flow.process_matching(self.ready_matching())
                 card=matching_card(s)
