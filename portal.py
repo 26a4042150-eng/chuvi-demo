@@ -9,13 +9,14 @@ import time
 from pathlib import Path
 from typing import Literal
 from fastapi import FastAPI, Request, Query
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from case_store import CaseStore, CaseError, STATUSES
 from chat_store import ChatStore
 from call_store import CallStore
 import workflow as flow
 import risk_rules
+import staff_reports
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('CHUVI_DATA_DIR',str(ROOT/'private_data'))).resolve()
@@ -153,7 +154,7 @@ def create_app(data_dir=None):
 
     @app.get('/static/{filename}')
     def static(filename:str):
-        if filename not in ('portal.js','portal.css','portal_chat.js','portal_calls.js'):
+        if filename not in ('portal.js','portal.css','portal_chat.js','portal_calls.js','portal_staff.js','portal_staff.css'):
             raise CaseError('Không tìm thấy.',404)
         return FileResponse(ROOT/'portal_web'/filename)
 
@@ -198,6 +199,18 @@ def create_app(data_dir=None):
     def questionnaire(request:Request):
         user(request)
         return risk_rules.catalog()
+
+    @app.get('/api/staff/stats')
+    def staff_stats(request:Request):
+        return staff_reports.statistics(store,user(request))
+
+    @app.get('/api/staff/report.csv')
+    def staff_csv(request:Request,q:str=Query(default='',max_length=120),
+                  status:str='',risk:str=''):
+        content=staff_reports.csv_report(store,user(request),q,status,risk)
+        return Response(content,media_type='text/csv; charset=utf-8',headers={
+            'Content-Disposition':'attachment; filename="chuvi-ho-so.csv"',
+            'Cache-Control':'no-store'})
 
     @app.get('/api/chats')
     def chat_list(request:Request):
@@ -280,7 +293,7 @@ def create_app(data_dir=None):
             return {'discarded':True}
         elif body.action=='submit':
             store.submit(pid,actor,body.revision,body.agreed)
-        elif body.action in ('receive','request_info','close','withdraw'):
+        elif body.action in ('receive','request_info','close','approve','reject','withdraw'):
             store.transition(pid,actor,body.revision,body.action,body.note,body.agreed)
         else:
             row=store.get(pid,actor,True)

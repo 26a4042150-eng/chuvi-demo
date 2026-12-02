@@ -1,10 +1,22 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChủVí · Hồ sơ của bạn</title><link rel="stylesheet" href="/static/portal.css"><script src="/static/portal_chat.js" defer></script><script src="/static/portal_calls.js" defer></script><script src="/static/portal.js" defer></script></head><body>
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChủVí · Hồ sơ của bạn</title><link rel="stylesheet" href="/static/portal.css"><link rel="stylesheet" href="/static/portal_staff.css"><script src="/static/portal_chat.js" defer></script><script src="/static/portal_calls.js" defer></script><script src="/static/portal_staff.js" defer></script><script src="/static/portal.js" defer></script></head><body>
 <header><a href="/" class="brand">ChủVí<span>ĐỊNH DANH CÓ CHỦ ĐỘNG</span></a><div id="identity">Hỗ trợ đăng ký và xem xét hồ sơ</div><button id="logout" hidden>Đăng xuất</button></header>
 <div id="message" role="status" aria-live="polite"></div>
 <main><section id="auth" class="auth"><div><p class="eyebrow">CHỦ ĐỘNG TỪ BƯỚC ĐẦU TIÊN</p><h1>Hồ sơ rõ ràng.<br>Hỗ trợ đúng lúc.</h1><p>Hoàn thiện thông tin, nhận cảnh báo và theo dõi phản hồi từ nhân viên trong cùng một nơi.</p><p class="muted">Bản thực hành. Không mở tài khoản ngân hàng thật và không thay thế xác minh của ngân hàng.</p></div><div class="card"><h2>Đăng nhập ChủVí</h2><form id="login"><label>Tên đăng nhập<input name="username" autocomplete="username" required maxlength="80"></label><label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required maxlength="128"></label><button class="primary">Đăng nhập</button></form><details><summary>Chưa có tài khoản? Đăng ký khách hàng</summary><form id="register"><label>Tên hiển thị<input name="name" required maxlength="80" autocomplete="name"></label><label>Tên đăng nhập<input name="username" required minlength="3" maxlength="80" autocomplete="username"></label><label>Mật khẩu (ít nhất 6 ký tự)<input type="password" name="password" required minlength="6" maxlength="128" autocomplete="new-password"></label><button>Tạo tài khoản khách hàng</button></form></details><p class="muted">Nhân viên sử dụng tài khoản được cấp riêng.</p></div></section>
 <section id="workspace" hidden>
  <section id="list-view">
   <div class="toolbar"><div><p class="eyebrow" id="role-label"></p><h1 id="page-title" tabindex="-1">Hồ sơ của tôi</h1></div><button id="new-profile" class="primary">＋ Tạo hồ sơ</button></div>
+  <section id="staff-overview" class="card" hidden aria-labelledby="staff-overview-title">
+   <div class="list-heading"><div><p class="eyebrow">TỔNG QUAN XỬ LÝ</p><h2 id="staff-overview-title">Thống kê hồ sơ</h2></div></div>
+   <p class="muted">Hồ sơ được giao cho bạn và hàng đợi chưa tiếp nhận. Số liệu tự cập nhật.</p>
+   <p id="staff-stats-error" role="status"></p><div id="staff-statistics" class="staff-metrics"></div>
+   <details><summary>Chi tiết báo cáo</summary><div id="staff-breakdown" class="staff-breakdown"></div></details>
+  </section>
+  <section id="staff-filters" class="card" hidden aria-label="Tìm kiếm và lọc hồ sơ">
+   <div class="staff-filter-grid"><label>Tìm hồ sơ<input id="staff-search" type="search" maxlength="120" placeholder="Mã hồ sơ hoặc tên khách hàng đã tiếp nhận"></label>
+   <label>Trạng thái<select id="staff-status"><option value="">Tất cả trạng thái</option></select></label>
+   <label>Mức cảnh báo<select id="staff-risk"><option value="">Tất cả mức cảnh báo</option><option>Cao</option><option>Trung bình</option><option>Thấp</option><option>Chưa đánh giá</option></select></label></div>
+   <div class="staff-filter-footer"><span id="staff-results" class="muted" aria-live="polite"></span><button id="staff-clear-filters">Bỏ bộ lọc</button><button id="staff-export">↓ Xuất CSV theo bộ lọc</button></div>
+  </section>
   <div class="layout"><section class="card"><div class="list-heading"><h2 id="list-title">Danh sách hồ sơ</h2><div class="list-controls"><span id="selected-count" class="muted" aria-live="polite" hidden></span><button id="delete-selected" class="danger" hidden>Xóa</button><button id="select-profiles" aria-pressed="false" hidden>Chọn</button></div></div><div id="profiles"></div></section><aside class="card"><h2>Thông báo</h2><ul id="notifications" aria-label="Danh sách thông báo"></ul></aside></div>
   <section id="chat-inbox" class="card"><h2 id="chat-inbox-title">Trao đổi với nhân viên</h2><div id="chat-threads"></div></section>
  </section>

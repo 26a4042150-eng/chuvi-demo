@@ -1,5 +1,13 @@
 # Kiểm thử ChủVí
 
+## Tích hợp chọn lọc Vanh (1, 2, 3, 5, 11) — 02/12/2026
+
+- Bộ Python: **133/133 đạt**, 77,355 giây, mã thoát 0. Kiểm tra quyền dashboard/CSV theo hàng đợi và hồ sơ được giao, không lộ tên khách chưa tiếp nhận, bộ lọc không dấu, CSV tiếng Việt và chống công thức từ tên người dùng. Duyệt/từ chối yêu cầu đúng nhân viên, có phản hồi, đúng phiên bản; lưu lịch sử, thông báo và chặn sửa/rút/nộp lại hồ sơ đã kết thúc.
+- `tools/check_staff_ui.py`: **7 nhóm kiểm tra đạt**, hai phiên Chrome độc lập, không lỗi JavaScript. Khách gửi → nhân viên nhận → yêu cầu bổ sung → khách nộp lại → nhân viên duyệt; có nhánh từ chối, chat thật, nút gọi, tìm kiếm/lọc/CSV, dashboard và màn hình 390px, đăng xuất/đổi vai trò không giữ thống kê.
+- Ảnh và báo cáo tại `output/kiem_thu_merge_vanh/`. Dữ liệu kiểm thử nằm trong thư mục tạm; mô hình OCR/so khớp được giả lập, HTTP/SQLite/chat chạy thật. Không suy ra độ chính xác sinh trắc học từ kết quả kiểm thử luồng.
+- Theo lựa chọn mục 11, ngưỡng hiện tại là **điểm gốc >50**, hiển thị **>60%**. Kiểm thử đúng ngưỡng 50, trên/dưới ngưỡng và làm tròn; điểm gốc 55 được đi tiếp sau khi người dùng bấm Tiếp tục. Không tự chuyển bước, không thay mô hình. Các ngưỡng 60/70/75 ghi ở mục lịch sử dưới đây không còn là cấu hình hiện hành.
+- Cảnh báo `ResourceWarning: unclosed event loop` của kiểm thử Gradio cũ vẫn xuất hiện; bộ kiểm thử kết thúc thành công.
+
 ## Chọn, kéo thả và bỏ ảnh giấy tờ — 01/12/2026
 
 - Thêm nút × cho từng ảnh, khung nhận một ảnh kéo thả và chọn bằng chuột/bàn phím. Thay một mặt có thể dùng lại mặt còn lại đã lưu; bỏ ảnh đã xử lý sẽ vô hiệu OCR, xác nhận thông tin, chân dung/so khớp và kết quả phụ thuộc trong bản đang sửa.

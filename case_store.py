@@ -11,7 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 STATUSES = {'draft':'Nháp', 'submitted':'Đã gửi', 'in_review':'Đang xem xét',
-            'needs_info':'Cần bổ sung', 'closed':'Đã có kết quả', 'withdrawn':'Đã rút'}
+            'needs_info':'Cần bổ sung', 'approved':'Đã duyệt hồ sơ', 'rejected':'Đã từ chối',
+            'closed':'Đã có kết quả', 'withdrawn':'Đã rút'}
 
 class CaseError(ValueError):
     def __init__(self, message, status=400):
@@ -242,13 +243,21 @@ class CaseStore:
                 rows=c.execute("SELECT id,status,revision,version,updated,state_json FROM profiles WHERE owner_id=? AND (draft_saved=1 OR status!='draft') ORDER BY updated DESC",(user['id'],)).fetchall()
             else:
                 # Unassigned queue intentionally contains no identity or case answers.
-                rows=c.execute('''SELECT id,status,revision,version,updated,assigned_id,state_json FROM profiles
+                rows=c.execute('''SELECT id,status,revision,version,updated,assigned_id,state_json,
+                    (SELECT snapshot FROM versions WHERE profile_id=profiles.id AND version=profiles.version) AS latest_snapshot FROM profiles
                     WHERE assigned_id=? OR (status='submitted' AND assigned_id IS NULL) ORDER BY updated DESC''',(user['id'],)).fetchall()
         results=[]
         for r in rows:
             item=dict(r)
             state=json.loads(item.pop('state_json'))
             item['risk_level']=(state.get('risk') or {}).get('level')
+            if user['role']=='staff':
+                # Only assigned staff can see identity from the submitted version.
+                item['customer_name']=''
+                snapshot=item.pop('latest_snapshot')
+                if item['assigned_id']==user['id']:
+                    if snapshot:
+                        item['customer_name']=json.loads(snapshot).get('identity',{}).get('name') or ''
             results.append(item)
         if user['role']=='staff':
             results.sort(key=lambda r: ({'Cao':0,'Trung bình':1,'Thấp':2}.get(r['risk_level'],3),-r['updated']))
@@ -319,13 +328,13 @@ class CaseStore:
             else:
                 row=self._get(c,pid,user)
                 if action=='withdraw':
-                    if user['role']!='customer' or row['status'] in ('closed','withdrawn'):
+                    if user['role']!='customer' or row['status'] in ('closed','approved','rejected','withdrawn'):
                         raise CaseError('Không thể rút hồ sơ này.',403)
                     target='withdrawn'
-                elif action in ('request_info','close'):
+                elif action in ('request_info','close','approve','reject'):
                     if user['role']!='staff' or row['status']!='in_review' or not note:
                         raise CaseError('Nhân viên phụ trách cần nhận xử lý và nhập nội dung phản hồi.',403)
-                    target='needs_info' if action=='request_info' else 'closed'
+                    target={'request_info':'needs_info','close':'closed','approve':'approved','reject':'rejected'}[action]
                 else:
                     raise CaseError('Thao tác không hợp lệ.')
             if row['revision']!=revision:
@@ -341,7 +350,7 @@ class CaseStore:
                         'level':risk['level'],'text':risk['acknowledgement_text'],'guidance':risk['guidance']}
                     c.execute('UPDATE profiles SET state_json=? WHERE id=?',(encode(state),pid))
             c.execute('UPDATE profiles SET status=?,assigned_id=?,result=?,revision=revision+1,updated=? WHERE id=?',
-                      (target,user['id'] if action=='receive' else row['assigned_id'],note if action=='close' else row['result'],time.time(),pid))
+                      (target,user['id'] if action=='receive' else row['assigned_id'],note if action in ('close','approve','reject') else row['result'],time.time(),pid))
             text=note or STATUSES[target]
             self.event(c,pid,user,target,text)
             self.notify(c,row['owner_id'],pid,STATUSES[target]+': '+text)

@@ -64,10 +64,11 @@ async function api(path,body,method){
  return data;
 }
 function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;portraitBlob=null;}
-function showAuth(){resetCalls();resetChats();releasePreviews();profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
+function showAuth(){resetStaffWorkspace();resetCalls();resetChats();releasePreviews();profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
 async function boot(forceList=false){
  try{me=await api('/api/me');}catch(e){showAuth();return;}
  $('auth').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=identityLabel(me);$('role-label').textContent=me.role==='staff'?'PHÂN HỆ NGÂN HÀNG':'PHÂN HỆ KHÁCH HÀNG';$('page-title').textContent=me.role==='staff'?'Tiếp nhận và xử lý':'Hồ sơ của tôi';$('list-title').textContent=me.role==='staff'?'Hàng đợi và hồ sơ được giao':'Danh sách hồ sơ';$('new-profile').hidden=me.role!=='customer';$('back-to-list').textContent=me.role==='staff'?'← Danh sách hồ sơ':'← Hồ sơ của tôi';
+ initStaffWorkspace();
  if(forceList||!location.hash)history.replaceState(null,'','#/ho-so');
  await safe(async()=>{questionnaire=await api('/api/questionnaire');await refresh();await loadRoute();});
 }
@@ -85,7 +86,8 @@ function updateSelectionControls(){
 function renderProfileRows(){
  if(!profileRows.length){selectingProfiles=false;selectedProfiles.clear();}
  updateSelectionControls();
- $('profiles').innerHTML=profileRows.length?profileRows.map(p=>`<div class="row ${selectedProfiles.has(p.id)?'is-selected':''}">${selectingProfiles?`<label class="profile-choice"><input type="checkbox" data-select="${p.id}" aria-label="Chọn hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}" ${selectedProfiles.has(p.id)?'checked':''}></label>`:''}<div><strong>CV-${esc(p.id.slice(0,8).toUpperCase())}</strong><p class="muted">${when(p.updated)} · Phiên bản ${p.version}</p><span class="badge">${esc(statuses[p.status])}</span> ${p.risk_level?'<span class="badge">Cảnh báo '+esc(p.risk_level)+'</span>':''}</div><button data-open="${p.id}">${me.role==='staff'&&!p.assigned_id?'Nhận xử lý':me.role==='customer'&&['draft','needs_info'].includes(p.status)?'Tiếp tục hồ sơ':'Xem hồ sơ'}</button></div>`).join(''):me.role==='customer'?'<div class="empty-state"><div class="empty-icon" aria-hidden="true">＋</div><h3>Hiện tại bạn chưa có hồ sơ nào</h3><p>Chọn “Tạo hồ sơ” để bắt đầu.</p><button id="empty-create" class="primary">＋ Tạo hồ sơ</button></div>':'<p class="muted">Chưa có hồ sơ cần xử lý. Hồ sơ được gửi đến sẽ xuất hiện tại đây.</p>';
+ const visibleRows=staffVisibleRows();updateStaffFilters(visibleRows);
+ $('profiles').innerHTML=visibleRows.length?visibleRows.map(p=>`<div class="row ${selectedProfiles.has(p.id)?'is-selected':''}">${selectingProfiles?`<label class="profile-choice"><input type="checkbox" data-select="${p.id}" aria-label="Chọn hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}" ${selectedProfiles.has(p.id)?'checked':''}></label>`:''}<div><strong>CV-${esc(p.id.slice(0,8).toUpperCase())}</strong>${staffRowIdentity(p)}<p class="muted">${when(p.updated)} · Phiên bản ${p.version}</p><span class="badge">${esc(statuses[p.status])}</span> ${p.risk_level?'<span class="badge">Cảnh báo '+esc(p.risk_level)+'</span>':''}</div><button data-open="${p.id}">${me.role==='staff'&&!p.assigned_id?'Nhận xử lý':me.role==='customer'&&['draft','needs_info'].includes(p.status)?'Tiếp tục hồ sơ':'Xem hồ sơ'}</button></div>`).join(''):me.role==='staff'&&profileRows.length?staffEmptyFilter():me.role==='customer'?'<div class="empty-state"><div class="empty-icon" aria-hidden="true">＋</div><h3>Hiện tại bạn chưa có hồ sơ nào</h3><p>Chọn “Tạo hồ sơ” để bắt đầu.</p><button id="empty-create" class="primary">＋ Tạo hồ sơ</button></div>':'<p class="muted">Chưa có hồ sơ cần xử lý. Hồ sơ được gửi đến sẽ xuất hiện tại đây.</p>';
  if($('empty-create')){$('empty-create').disabled=createPending;$('empty-create').onclick=()=>safe(createProfile);}
  $('profiles').querySelectorAll('[data-select]').forEach(input=>input.onchange=()=>{
   const p=profileRows.find(p=>p.id===input.dataset.select);
@@ -113,7 +115,7 @@ async function refresh(){
   if(!p||p.revision!==selected.revision){selectedProfiles.delete(id);changed=true;}
  }
  if(changed)say('Một số hồ sơ đã thay đổi hoặc bị xóa nên được bỏ chọn. Hãy kiểm tra lại danh sách.');
- if(rowsChanged||changed||!$('profiles').childElementCount)renderProfileRows();await Promise.all([refreshNotices(),refreshChats()]);
+ if(rowsChanged||changed||!$('profiles').childElementCount)renderProfileRows();await Promise.all([refreshNotices(),refreshChats(),refreshStaffStats()]);
 }
 function openDeleteProfiles(){
  if(me?.role!=='customer'||!selectedProfiles.size)return;
@@ -274,10 +276,10 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  if(step===5)html+=`<h3>Kiểm tra hồ sơ</h3>${documentFacts(d.fields)}${analysisBox(d.analysis)}${riskBox(d.risk)}${essayBox(d.assessment)}${d.questionnaire_outdated?'<p class="notice warning">Hồ sơ đang dùng bộ câu hỏi cũ. Quay lại bước Cảnh báo và trả lời bộ 7 câu hỏi hiện tại trước khi nộp.</p>':`<label><input type="checkbox" id="ack">${esc(d.risk?.acknowledgement_text)}</label><button id="submit" class="primary awaiting-consent">Gửi hồ sơ</button>`}`;
  if(step>0)html+=`<div class="actions"><button id="back">Quay lại</button></div>`;
  }
- if(me.role==='staff'){if(p.status==='submitted')html+='<button id="receive" class="primary">Bắt đầu xem xét bản mới</button>';if(p.status==='in_review')html+='<label>Nội dung phản hồi cho khách hàng<textarea id="staff-note" maxlength="2000" rows="4" placeholder="Nêu rõ thông tin cần bổ sung hoặc kết quả và bước tiếp theo."></textarea></label><div class="actions"><button id="request-info">Yêu cầu bổ sung</button><button id="close-case" class="primary">Gửi kết quả và kết thúc</button></div>';}
+ if(me.role==='staff'){if(p.status==='submitted')html+='<button id="receive" class="primary">Bắt đầu xem xét bản mới</button>';if(p.status==='in_review')html+='<section class="staff-decision"><h3>Kết quả xem xét</h3><label>Nội dung phản hồi cho khách hàng<textarea id="staff-note" maxlength="2000" rows="4" required placeholder="Nêu rõ kết quả xem xét, lý do hoặc thông tin cần bổ sung."></textarea></label><div class="actions"><button id="request-info">Yêu cầu bổ sung</button><button id="approve-case" class="primary">Duyệt hồ sơ</button><button id="reject-case" class="danger">Từ chối hồ sơ</button><button id="close-case">Kết thúc tư vấn</button></div><p class="muted">Duyệt hồ sơ là kết quả xem xét trong ChủVí, không phải phê duyệt mở tài khoản ngân hàng.</p></section>';}
  if(p.result)html+='<div class="notice"><h3>Kết quả xem xét</h3><p>'+esc(p.result)+'</p></div>';
  if(!isDraft())html+='<h3>Lịch sử xử lý</h3><ul class="timeline">'+p.events.map(e=>`<li><strong>${esc(statuses[e.kind]||e.kind)}</strong> · ${when(e.created)}<br>${esc(e.note)}</li>`).join('')+'</ul>';
- if(me.role==='customer'&&!['draft','closed','withdrawn'].includes(p.status)){const high=d?.risk?.level==='Cao'&&!d.questionnaire_outdated;if(high&&!(editable&&d.step===5))html+=`<label><input type="checkbox" id="withdraw-ack">${esc(d.risk.acknowledgement_text)}</label>`;html+=`<button id="withdraw" ${high?'disabled':''}>${high?'Tạm dừng / Hủy yêu cầu':'Rút yêu cầu'}</button>`;}
+ if(me.role==='customer'&&!['draft','closed','approved','rejected','withdrawn'].includes(p.status)){const high=d?.risk?.level==='Cao'&&!d.questionnaire_outdated;if(high&&!(editable&&d.step===5))html+=`<label><input type="checkbox" id="withdraw-ack">${esc(d.risk.acknowledgement_text)}</label>`;html+=`<button id="withdraw" ${high?'disabled':''}>${high?'Tạm dừng / Hủy yêu cầu':'Rút yêu cầu'}</button>`;}
  if(isDraft())html+='<div class="actions"><button id="leave-draft-button">Lưu nháp / Hủy hồ sơ</button></div>';
  releasePreviews();$('detail').innerHTML=html;arrangeProfileActions();$('detail').hidden=false;$('refresh-profile').hidden=isDraft();
  syncChatHelp();
@@ -298,7 +300,7 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  }
  bind('review',()=>{if(!requireAgreement($('agree'),'Vui lòng xác nhận thông tin trên giấy tờ.'))return;return act('review',{agreed:true});});
  bind('submit',()=>{if(!requireAgreement($('ack'),'Vui lòng xác nhận đã đọc nội dung cảnh báo.'))return;return act('submit',{agreed:true});});
- bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>act('request_info',{note:$('staff-note').value}));bind('close-case',()=>act('close',{note:$('staff-note').value}));bind('withdraw',async()=>{if(confirm('Bạn muốn rút hồ sơ này? Lịch sử vẫn được lưu.'))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
+ bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>staffDecision('request_info'));bind('approve-case',()=>staffDecision('approve'));bind('reject-case',()=>staffDecision('reject'));bind('close-case',()=>staffDecision('close'));bind('withdraw',async()=>{if(confirm('Bạn muốn rút hồ sơ này? Lịch sử vẫn được lưu.'))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
  const ack=$('ack')||$('withdraw-ack');if(ack)ack.onchange=()=>{if($('submit'))$('submit').classList.toggle('awaiting-consent',!ack.checked);if($('withdraw')&&d?.risk?.level==='Cao')$('withdraw').disabled=!ack.checked;};
  if($('documents')){
   const form=$('documents');

@@ -2,12 +2,12 @@ import unittest
 from core import parse_fields, evaluate_rules, decision, YES, NO, UNKNOWN, face_similarity
 
 class TestCore(unittest.TestCase):
-    def test_percent_is_display_score_and_strictly_above_60(self):
+    def test_percent_is_display_score_and_strictly_above_50(self):
         self.assertEqual(face_similarity(.1915)['similarity_percent'],80.85)
-        self.assertTrue(face_similarity(.3999)['matched'])
-        self.assertFalse(face_similarity(.4)['matched'])
-        self.assertFalse(face_similarity(.4001)['matched'])
-        self.assertFalse(face_similarity(.39999999)['matched'])
+        self.assertTrue(face_similarity(.4999)['matched'])
+        self.assertFalse(face_similarity(.5)['matched'])
+        self.assertFalse(face_similarity(.5001)['matched'])
+        self.assertFalse(face_similarity(.49999999)['matched'])
 
     def test_score_range_and_invalid_distances(self):
         self.assertEqual(face_similarity(0)['similarity_percent'],100)
@@ -60,5 +60,5 @@ class TestDisplayScale(unittest.TestCase):
         self.assertEqual(display_face_score(96),100)
         self.assertEqual(display_face_score(60),70)
         self.assertIsNone(display_face_score(None))
-        for raw in (0,59.99,60,60.01,75.84,99,100):
-            self.assertEqual(raw>60,display_face_score(raw)>70)
+        for raw in (0,49.99,50,50.01,55,75.84,99,100):
+            self.assertEqual(raw>50,display_face_score(raw)>60)

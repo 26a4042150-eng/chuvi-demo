@@ -1,0 +1,10 @@
+.staff-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:20px}
+.staff-metric{background:#eff7f4;border:1px solid #d6e8e0;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.staff-metric:nth-child(2){background:#eef4fc;border-color:#dce6f4}.staff-metric:last-child{background:#fff4ed;border-color:#f1dfd2}
+.staff-metric span{font-size:13px;color:#526c79}.staff-metric strong{font-size:30px;line-height:1.1;color:#163345}
+.staff-breakdown{display:grid;grid-template-columns:1fr 1fr;gap:30px;padding-top:12px}.staff-bar{margin:14px 0}.staff-bar>div:first-child{display:flex;justify-content:space-between;gap:12px;font-size:13px}.staff-bar-track{height:7px;background:#edf3f6;border-radius:8px;margin-top:7px;overflow:hidden}.staff-bar-track span{display:block;height:100%;background:#72b5a3;border-radius:8px}
+.staff-filter-grid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:16px}.staff-filter-grid label{margin:0}.staff-filter-footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}.staff-filter-footer>span{margin-right:auto}#staff-export{background:#edf7f2;border-color:#c6dfd2;color:#24654b}#staff-clear-filters{background:#eef3fa;border-color:#d5e0ef}
+.staff-decision{margin-top:24px;padding:20px;border:1px solid #d6e5e8;background:#f8fbfc;border-radius:18px}.staff-decision .danger{background:#fff0f2}.staff-customer-name{font-size:14px;margin:8px 0 0}.staff-scope{font-size:12px;color:#687e8c}
+.staff-bar meter{display:block;width:100%;height:12px;margin-top:5px}.staff-bar meter::-webkit-meter-bar{background:#edf3f6;border:0}.staff-bar meter::-webkit-meter-optimum-value{background:#72b5a3}.staff-bar meter::-moz-meter-bar{background:#72b5a3}
+@media(max-width:800px){.staff-metrics{grid-template-columns:1fr 1fr}.staff-filter-grid{grid-template-columns:1fr 1fr}.staff-filter-grid label:first-child{grid-column:1/-1}}
+@media(max-width:500px){.staff-breakdown,.staff-filter-grid{grid-template-columns:1fr}.staff-metric{padding:14px}.staff-filter-footer>span{width:100%}.staff-filter-footer button{flex:1}.staff-decision{padding:14px}.staff-decision button{flex:1 1 130px}}

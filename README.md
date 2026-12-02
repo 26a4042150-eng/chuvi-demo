@@ -2,6 +2,18 @@
 
 Bản minh họa Python có hai phân hệ khách hàng/nhân viên; không phê duyệt eKYC hoặc mở tài khoản ngân hàng thật.
 
+## Tích hợp chọn lọc nhánh Vanh — 02/12/2026
+
+Theo lựa chọn của Tín, lấy các mục **1, 2, 3, 5, 11** từ phạm vi đánh giá nhánh `vanh` tại `d91cbed`/`ef1a413`. Chức năng Gradio được chuyển sang portal FastAPI và SQLite hiện tại, không hợp nhất toàn bộ nhánh.
+
+- Đăng nhập nhân viên để xem dashboard theo trạng thái/mức cảnh báo, hàng đợi và hồ sơ được giao. Không bao gồm nháp riêng của khách hàng hoặc hồ sơ giao cho nhân viên khác.
+- Tìm theo mã hồ sơ hoặc tên khách hàng đã tiếp nhận (hỗ trợ không dấu), lọc trạng thái và mức cảnh báo. Nhận hồ sơ để xem chi tiết; giữ chat và cuộc gọi hiện có.
+- Khi đang xem xét, nhập phản hồi rồi chọn **Yêu cầu bổ sung**, **Duyệt hồ sơ**, **Từ chối hồ sơ** hoặc **Kết thúc tư vấn**. Duyệt/từ chối có xác nhận, lưu lịch sử đúng tài khoản nhân viên và thông báo cho khách. Đây không phải phê duyệt mở tài khoản ngân hàng.
+- **Xuất CSV theo bộ lọc** tải các hồ sơ trong phạm vi được xem, có UTF-8 BOM để đọc tiếng Việt trong Excel. Không xuất ảnh, số định danh hoặc nội dung trò chuyện. Hồ sơ chưa tiếp nhận không lộ tên khách hàng.
+- Mục 11: điểm so khớp gốc phải **trên 50**, tương ứng điểm hiển thị **trên 60%** theo phép cộng 10 điểm đang dùng. Đúng ngưỡng vẫn không đạt. Đây là thay đổi quy tắc bản thực hành theo lựa chọn của Tín, không phải huấn luyện lại hoặc kiểm chứng độ chính xác mô hình. Kết quả đã lưu không tự tính lại; cần so khớp lại để áp dụng cho kết quả cũ. Vẫn hiển thị kết quả và đợi khách bấm **Tiếp tục**.
+
+Không lấy phân công lại, đăng nhập giả, tài khoản cố định `NV01`, kho JSON riêng, tự tạo hồ sơ mẫu hay tự chuyển bước từ nhánh Vanh. Phần Tùng tiếp tục để riêng.
+
 ## Gọi thoại và video trong Liên hệ — 01/12/2026
 
 - Mở Liên hệ → chọn **Gọi thoại** hoặc **Gọi video**. Nhân viên cần tiếp nhận yêu cầu hỗ trợ trước; cả hai phía phải đăng nhập và mở ứng dụng. Cuộc gọi đến hiển thị cả khi khung chat đang đóng. Có nhận/từ chối, hủy khi đang gọi, tắt/bật micrô, tắt/bật camera và kết thúc. Gọi thoại không yêu cầu camera.
@@ -40,7 +52,7 @@ Màn hình chính mới dùng FastAPI và HTML/JavaScript để mọi truy cập
 
 Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại từ Chân dung sẽ mở lại Giấy tờ cùng kết quả OCR đã lưu. Hồ sơ đang làm từ bản sáu bước vẫn tiếp tục được; trạng thái nội bộ được giữ tương thích với dữ liệu cũ.
 
-Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng và phép quy đổi được giữ. Portal sử dụng bộ câu hỏi theo hoàn cảnh trong `risk_rules.py`; bản Gradio cũ vẫn dùng 5 câu hỏi để đối chiếu. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
+Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng hiện tại: điểm gốc trên 50, tương ứng hiển thị trên 60%. Portal sử dụng bộ câu hỏi theo hoàn cảnh trong `risk_rules.py`; bản Gradio cũ vẫn dùng 5 câu hỏi để đối chiếu. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
 
 ## Bộ câu hỏi theo hoàn cảnh — 28/11/2026
 
@@ -50,7 +62,7 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 - Mỗi mức có giải thích và câu xác nhận riêng. Nút nộp bị khóa đến khi tích xác nhận. Mức Cao có thêm lựa chọn hủy yêu cầu; hủy cũng lưu xác nhận. Không tự mở tài khoản hoặc tự kết luận gian lận.
 - Bản nộp lưu phiên bản câu hỏi, từng câu trả lời/điểm, các mô tả tự luận, thời điểm/người xác nhận và nguyên văn nội dung đã xác nhận. Nhân viên được giao xem được thông tin này. Hàng đợi chỉ lộ mức cảnh báo cùng metadata hồ sơ, ưu tiên Cao rồi Trung bình rồi Thấp.
 - Nháp cũ 5 câu phải làm lại bước Cảnh báo trước khi nộp; các bản đã nộp cũ vẫn được giữ. Báo cáo kiểm tra JSON tải về không chứa tự luận; tự luận chỉ có trong chi tiết hồ sơ có phân quyền.
-- Chat, dashboard, thanh toán sandbox và kiểm tra mã băm toàn vẹn lúc nộp vẫn cần mô-đun bàn giao của Vanh/Tùng; chưa nghiệm thu tích hợp các phần đó.
+- Đã có chat, gọi thoại/video và dashboard trong portal. Thanh toán sandbox và kiểm tra mã băm toàn vẹn lúc nộp của Tùng tiếp tục để riêng, chưa nghiệm thu tích hợp.
 
 ## Chạy
 1. Chạy `CHAY_DEMO.bat` hoặc Ctrl+Shift+B trong VS Code. Trang mới mở tại **http://127.0.0.1:7861** (có thể đổi bằng `CHUVI_PORT`).
@@ -105,7 +117,7 @@ Bản nháp lưu sau mỗi bước xử lý thành công; các ô đang gõ chư
 | Thông báo | Chỉ thông báo của mình | Chỉ thông báo của mình |
 | Cấp vai trò nhân viên | Không tự đăng ký vai trò này | Tạo riêng qua lệnh trên máy chủ |
 
-Luồng: **Nháp → Đã gửi → Đang xem xét → Đã có kết quả**. Khi cần bổ sung: **Đang xem xét → Cần bổ sung → Đã gửi → Đang xem xét**. Khách có thể rút trước khi có kết quả; hồ sơ Đã rút/Đã có kết quả không sửa tiếp. Hai nhân viên cùng nhận sẽ chỉ có một người thành công; thao tác trên phiên bản cũ yêu cầu tải lại.
+Luồng: **Nháp → Đã gửi → Đang xem xét → Đã duyệt hồ sơ / Đã từ chối / Đã có kết quả**. Khi cần bổ sung: **Đang xem xét → Cần bổ sung → Đã gửi → Đang xem xét**. Khách có thể rút trước khi có kết quả; hồ sơ đã kết thúc hoặc đã rút không sửa tiếp. Hai nhân viên cùng nhận sẽ chỉ có một người thành công; thao tác trên phiên bản cũ yêu cầu tải lại.
 
 Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới** để tải lại chi tiết đang mở. Nhân viên xem thông tin định danh đã che số, các kết quả kiểm tra và cảnh báo; chưa có trình xem ảnh gốc cho nhân viên.
 
@@ -120,7 +132,7 @@ Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới*
 ## Chế độ email của bản Gradio cũ
 `start_with_email.py` được giữ để đối chiếu bản cũ ở cổng 7860. Đây là giao diện Gradio cũ, không dùng tài khoản, phân quyền hay SQLite mới. Không dùng đường khởi chạy này khi thuyết trình phân hệ mở rộng. Không nhập mật khẩu Gmail để chạy bản mới: nộp hồ sơ và thông báo mới hoạt động hoàn toàn trong hệ thống.
 
-Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard, thanh toán sandbox hoặc mã băm phát hiện thay đổi nội dung hồ sơ trong phần công việc này.
+Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chat và dashboard dùng API/SQLite của portal; thanh toán sandbox và mã băm phát hiện thay đổi nội dung hồ sơ chưa được tích hợp.
 
 ## Kiểm thử
 Kịch bản, dữ liệu đầu vào/kết quả mong đợi và hướng dẫn bàn giao giao diện: [KICH_BAN_KIEM_THU.md](KICH_BAN_KIEM_THU.md). Bộ 7 câu hiện tại: [samples/canh_bao_hoan_canh.json](samples/canh_bao_hoan_canh.json). Bộ 5 câu của bản Gradio cũ: [samples/kich_ban_mau.json](samples/kich_ban_mau.json). Kết quả chạy và giới hạn: [KET_QUA_KIEM_THU.md](KET_QUA_KIEM_THU.md).

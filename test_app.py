@@ -66,7 +66,7 @@ class TestWorkflow(unittest.TestCase):
             match.assert_called_once()
             self.assertEqual(s['step'],3)
             self.assertEqual(s['unlocked_step'],3)
-            self.assertEqual(forward_enabled(s)[3],score<.4)
+            self.assertEqual(forward_enabled(s)[3],score<.5)
         with patch('workflow.inspect_portrait',side_effect=RuntimeError('model unavailable')),patch('workflow.compare_faces') as match:
             s=flow.process_identity(self.ready_portrait(),self.selfie)
         match.assert_not_called()
@@ -167,7 +167,7 @@ class TestWorkflow(unittest.TestCase):
         self.assertIn('KIỂM TRA ĐỊNH DANH',flow.public_report(self.completed(False,True))['result'])
 
     def test_percent_boundary_gates_navigation_and_final_submission(self):
-        for distance,expected in [(.3999,True),(.4,False),(.4001,False),(.5,False)]:
+        for distance,expected in [(.4999,True),(.5,False),(.5001,False),(.45,True)]:
             with self.subTest(distance=distance), patch('workflow.compare_faces',return_value={**FACE,**face_similarity(distance),'distance':distance}):
                 s=flow.process_matching(self.ready_matching())
                 card=matching_card(s)

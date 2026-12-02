@@ -1,0 +1,14 @@
+{
+  "passed": 7,
+  "checks": [
+    "Khách gửi hồ sơ; nhân viên nhận được trên cùng dữ liệu",
+    "Nhận xử lý, yêu cầu bổ sung và nhận lại phiên bản mới",
+    "Chat thật giữa hai phiên đăng nhập; giữ nút gọi thoại/video",
+    "Duyệt có lý do, khách nhận kết quả và không sửa/rút hồ sơ đã kết thúc",
+    "Từ chối có lý do; tìm tên không dấu, lọc kết hợp, xuất đúng CSV tiếng Việt",
+    "Dashboard tự cập nhật, trạng thái rỗng và giao diện điện thoại không tràn ngang",
+    "Đổi tài khoản xóa thống kê nhân viên, không lộ sang khách hàng"
+  ],
+  "javascript_errors": [],
+  "identity_engines": "mocked; HTTP, SQLite and chat are real"
+}
