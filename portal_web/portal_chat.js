@@ -100,7 +100,7 @@ async function refreshChats(){
  chatThreads=data.conversations;updateChatLauncher();
  const signature=actor+JSON.stringify(data);if(signature===chatInboxSignature)return;chatInboxSignature=signature;
  if(!$('chat-menu').hidden)renderChatMenu();
- $('chat-inbox-title').textContent=me.role==='staff'?'Yêu cầu hỗ trợ và tin nhắn':'Trao đổi với nhân viên';
+ $('chat-inbox-title').textContent=me.role==='staff'?'Tin nhắn':'Trao đổi với nhân viên';
  $('chat-threads').innerHTML=data.conversations.length?data.conversations.map(c=>`<div class="chat-thread"><div><strong>CV-${esc(c.profile_id.slice(0,8).toUpperCase())}</strong><p>${esc(statuses[c.status]||c.status)} · ${c.staff_id?'Đã có nhân viên hỗ trợ':'Chờ nhân viên tiếp nhận'}${c.unread?` <span class="chat-unread">${c.unread} tin mới</span>`:''}</p></div><button data-chat="${c.profile_id}" data-claim="${me.role==='staff'&&!c.staff_id?'yes':'no'}">${me.role==='staff'&&!c.staff_id?'Tiếp nhận hỗ trợ':'Mở trò chuyện'}</button></div>`).join(''):'<p class="muted">'+(me.role==='staff'?'Chưa có yêu cầu hỗ trợ.':'Chọn “Liên hệ nhân viên” trong hồ sơ khi cần hỗ trợ.')+'</p>';
  $('chat-threads').querySelectorAll('[data-chat]').forEach(button=>button.onclick=()=>safe(async()=>{button.disabled=true;try{await openChat(button.dataset.chat,button.dataset.claim==='yes'?'claim':null);}finally{button.disabled=false;}}));
 }

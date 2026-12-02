@@ -1,5 +1,10 @@
 # Kiểm thử ChủVí
 
+## Giao diện nhân viên gọn hơn — 02/12/2026
+
+- Thu gọn dashboard thành bốn thẻ số liệu có biểu tượng; đưa bộ lọc vào cùng khung danh sách. Bảng hồ sơ thể hiện mã/tên, trạng thái, cảnh báo, thời điểm và thao tác; chuyển sang thẻ trên điện thoại. Rút gọn tiêu đề, nút xuất CSV và phản hồi; chỉ hiện Xóa bộ lọc khi có điều kiện lọc.
+- Chạy lại `tools/check_staff_ui.py`: **7/7 nhóm đạt**, không lỗi JavaScript; gửi/nhận/bổ sung/duyệt/từ chối, tìm kiếm, xuất CSV, chat và đổi vai trò hoạt động. Kiểm tra ảnh máy tính và màn hình 390px, không tràn ngang. Ảnh mới tại `output/kiem_thu_merge_vanh/`.
+
 ## Tích hợp chọn lọc Vanh (1, 2, 3, 5, 11) — 02/12/2026
 
 - Bộ Python: **133/133 đạt**, 77,355 giây, mã thoát 0. Kiểm tra quyền dashboard/CSV theo hàng đợi và hồ sơ được giao, không lộ tên khách chưa tiếp nhận, bộ lọc không dấu, CSV tiếng Việt và chống công thức từ tên người dùng. Duyệt/từ chối yêu cầu đúng nhân viên, có phản hồi, đúng phiên bản; lưu lịch sử, thông báo và chặn sửa/rút/nộp lại hồ sơ đã kết thúc.

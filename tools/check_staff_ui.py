@@ -92,6 +92,7 @@ def main():
             staff.locator('#staff-clear-filters').click()
             staff.locator('#staff-overview summary').click()
             expect(staff.locator('#staff-breakdown')).to_contain_text('Đã duyệt hồ sơ')
+            staff.locator('#staff-overview summary').click()
             staff.screenshot(path=str(out/'01_dashboard_nhan_vien.png'),full_page=True)
             staff.set_viewport_size({'width':390,'height':844})
             assert staff.evaluate('document.documentElement.scrollWidth<=innerWidth')
