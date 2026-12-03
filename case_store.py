@@ -110,7 +110,7 @@ class CaseStore:
             raise CaseError('Tên đăng nhập đã được sử dụng.',409) from None
         return uid
 
-    def login(self, username, password):
+    def login(self, username, password, remember=False):
         with self.connection() as c:
             row = c.execute('SELECT * FROM users WHERE username=?',(username.strip().lower(),)).fetchone()
             value = row['password_hash'] if row else '600000$missing$' + '0'*64
@@ -120,8 +120,9 @@ class CaseStore:
                 raise CaseError('Tên đăng nhập hoặc mật khẩu chưa đúng.',401)
             token,csrf = secrets.token_urlsafe(32),secrets.token_urlsafe(32)
             c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),))
+            ttl = 14*24*3600 if remember else 8*3600
             c.execute('INSERT INTO sessions VALUES(?,?,?,?)',
-                      (hashlib.sha256(token.encode()).hexdigest(),row['id'],csrf,time.time()+8*3600))
+                      (hashlib.sha256(token.encode()).hexdigest(),row['id'],csrf,time.time()+ttl))
         return token
 
     def authenticate(self, token):

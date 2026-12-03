@@ -254,6 +254,22 @@ def read_document(path):
     result=inspect_document(path)
     return result['fields'],result['rows']
 
+_FACE_DETECTORS=('mtcnn','opencv')
+
+def _extract_faces_with_fallback(bgr,*,anti_spoofing=False):
+    from deepface import DeepFace
+    last_err=None
+    for backend in _FACE_DETECTORS:
+        try:
+            return DeepFace.extract_faces(
+                img_path=bgr,detector_backend=backend,
+                enforce_detection=True,align=True,anti_spoofing=anti_spoofing,
+                color_face='bgr',normalize_face=False,
+            )
+        except ValueError as exc:
+            last_err=exc
+    raise last_err
+
 def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autocrop=True,*,selfie_face=None):
     from deepface import DeepFace
     reference=(rgb_array(reference_path,1280) if reference_path else
@@ -261,16 +277,18 @@ def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autoc
     crops=[]
     images=[reference] if selfie_face is not None else [reference,rgb_array(selfie_path,1280)]
     for rgb in images:
-        faces=DeepFace.extract_faces(img_path=rgb[:,:,::-1].copy(),detector_backend='opencv',
-                                    enforce_detection=True,align=True,color_face='bgr',normalize_face=False)
+        faces=_extract_faces_with_fallback(rgb[:,:,::-1].copy())
         if len(faces)!=1:
             raise ValueError('Cần ảnh chỉ có một khuôn mặt rõ.')
         crops.append(faces[0]['face'])
     if selfie_face is not None:
         crops.append(selfie_face)
-    # Detect/align just once; retain the single-face requirement.
-    result=DeepFace.verify(img1_path=crops[0],img2_path=crops[1],model_name='Facenet512',
-                           detector_backend='skip',enforce_detection=True,align=False,distance_metric='cosine')
+    # Compensate for mirrored webcams by taking the closer alignment between original and flipped selfie crops.
+    selfie_variants=[crops[1],crops[1][:,::-1,:].copy()]
+    results=[DeepFace.verify(img1_path=crops[0],img2_path=variant,model_name='Facenet512',
+                             detector_backend='skip',enforce_detection=True,align=False,distance_metric='cosine')
+             for variant in selfie_variants]
+    result=min(results,key=lambda r:float(r['distance']))
     return {**face_similarity(result['distance']),'distance':float(result['distance']),
             'library_distance_threshold':float(result['threshold']),'model':'Facenet512',
             'reference':'Ảnh chân dung riêng do người dùng cung cấp' if reference_path else 'Khuôn mặt trên ảnh giấy tờ'}
@@ -279,13 +297,8 @@ def compare_faces(document_path,selfie_path,reference_path=None,rotation=0,autoc
 def inspect_portrait(path,*,include_face=False):
     """Passive image PAD experiment, never proof of a live camera session."""
     start = perf_counter()
-    from deepface import DeepFace
     rgb = rgb_array(path, 1280)
-    faces = DeepFace.extract_faces(
-        img_path=rgb[:, :, ::-1].copy(), detector_backend='opencv',
-        enforce_detection=True, align=True, anti_spoofing=True,
-        color_face='bgr',normalize_face=False,
-    )
+    faces = _extract_faces_with_fallback(rgb[:, :, ::-1].copy(), anti_spoofing=True)
     if len(faces) != 1:
         raise ValueError('Cần đúng một khuôn mặt trong ảnh chân dung.')
     face = faces[0]

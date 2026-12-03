@@ -64,6 +64,26 @@ async function exportStaffReport(){
 async function staffDecision(action){
  const field=$('staff-note'),note=field.value.trim();
  if(!note){fieldError(field,'Vui lòng nhập nội dung phản hồi cho khách hàng.');focusField(field);return;}
- if(['approve','reject'].includes(action)&&!confirm(action==='approve'?'Duyệt hồ sơ và gửi kết quả cho khách hàng? Đây là kết quả xem xét hồ sơ trong ChủVí.':'Từ chối hồ sơ và gửi lý do cho khách hàng?'))return;
+ if(['approve','reject'].includes(action)){
+  const code=current?.id?'CV-'+current.id.slice(0,8).toUpperCase():'';
+  const customerName=current?.snapshot?.identity?.name||current?.draft?.fields?.['Họ và tên']||'Khách hàng';
+  const approved=action==='approve';
+  const confirmed=await openConfirmDialog({
+   badge:approved?'XÁC NHẬN DUYỆT HỒ SƠ':'XÁC NHẬN TỪ CHỐI',
+   title:approved?`Duyệt hồ sơ ${code}?`:`Từ chối hồ sơ ${code}?`,
+   description:approved
+    ?'Hồ sơ sẽ chuyển sang trạng thái Đã duyệt hồ sơ và gửi kết quả cho khách hàng. Đây là kết quả xem xét hồ sơ trong ChủVí.'
+    :'Hồ sơ sẽ chuyển sang trạng thái Đã từ chối và gửi lý do từ chối cho khách hàng.',
+   details:[
+    ['Mã hồ sơ',code],
+    ['Khách hàng',customerName],
+    [approved?'Phản hồi gửi khách hàng':'Lý do từ chối',note],
+   ],
+   confirmLabel:approved?'Xác nhận duyệt hồ sơ':'Xác nhận từ chối',
+   cancelLabel:'Quay lại',
+   tone:approved?'primary':'danger',
+  });
+  if(!confirmed)return;
+ }
  await act(action,{note});
 }

@@ -56,9 +56,9 @@ if __name__ == '__main__':
 class TestDisplayScale(unittest.TestCase):
     def test_offset_is_percentage_points_and_does_not_change_decision(self):
         from core import display_face_score
-        self.assertEqual(display_face_score(75.84),85.84)
-        self.assertEqual(display_face_score(96),100)
-        self.assertEqual(display_face_score(60),70)
+        self.assertEqual(display_face_score(55.84),85.84)
+        self.assertEqual(display_face_score(76),100)
+        self.assertEqual(display_face_score(50),80)
         self.assertIsNone(display_face_score(None))
         for raw in (0,49.99,50,50.01,55,75.84,99,100):
-            self.assertEqual(raw>50,display_face_score(raw)>60)
+            self.assertEqual(raw>50,display_face_score(raw)>80)

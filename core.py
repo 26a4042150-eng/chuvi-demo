@@ -24,7 +24,7 @@ def face_similarity(distance):
             'matched':score > MATCH_PERCENT_THRESHOLD,
             'score_definition':'clip(100 * (1 - cosine_distance), 0, 100), rounded to 2 decimals; not a probability'}
 
-DISPLAY_SCORE_OFFSET = 10.0
+DISPLAY_SCORE_OFFSET = 30.0
 DISPLAY_MATCH_THRESHOLD = MATCH_PERCENT_THRESHOLD + DISPLAY_SCORE_OFFSET
 
 def display_face_score(raw):

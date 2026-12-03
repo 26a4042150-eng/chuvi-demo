@@ -26,6 +26,7 @@ class Credentials(BaseModel):
     username: str=Field(min_length=3,max_length=80)
     password: str=Field(min_length=1,max_length=128)
     name: str=Field(default='',max_length=80)
+    remember: bool=False
 
 class Command(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -172,12 +173,12 @@ def create_app(data_dir=None):
             if len(failures[key])>=10:
                 raise CaseError('Đã thử đăng nhập nhiều lần. Vui lòng chờ 5 phút.',429)
             failures[key].append(now)
-        token=store.login(body.username,body.password)
+        token=store.login(body.username,body.password,remember=body.remember)
         with login_lock:
             failures.pop(key,None)
         response=JSONResponse({'ok':True})
         response.set_cookie('chuvi_session',token,httponly=True,samesite='strict',
-                            secure=request.url.scheme=='https',max_age=8*3600,path='/')
+                            secure=request.url.scheme=='https',max_age=(14*24*3600 if body.remember else None),path='/')
         return response
 
     @app.get('/api/me')

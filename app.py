@@ -11,7 +11,7 @@ from profile_archive import save_profile,list_profiles,load_profile,mark_receive
 from profile_mail import RECIPIENT,notify_submission,delivery_status,read_settings
 from datetime import datetime,timedelta,timezone
 from id_document import clean_identifying_marks
-from core import YES,NO,UNKNOWN,display_face_score
+from core import YES,NO,UNKNOWN,display_face_score,DISPLAY_MATCH_THRESHOLD
 
 ROOT=Path(__file__).resolve().parent
 TITLE='ChủVí — eKYC và cảnh báo nguy cơ bị dẫn dụ'
@@ -62,15 +62,16 @@ def portrait_card(state):
 def matching_card(state):
     m=state.get('matching')
     if not m:
-        return box('Đối chiếu khuôn mặt','Chụp chân dung bằng webcam, rồi bấm “So khớp khuôn mặt”. Điểm quy đổi phải trên 70% mới được tiếp tục.')
+        return box('Đối chiếu khuôn mặt',f'Chụp chân dung bằng webcam, rồi bấm “So khớp khuôn mặt”. Điểm quy đổi phải trên {DISPLAY_MATCH_THRESHOLD:g}% mới được tiếp tục.')
     if m['status']=='error':
         return box('Chưa so khớp được — hãy thử lại','Lỗi '+m.get('error','Unknown')+'. Chụp lại ảnh rõ, chỉ một khuôn mặt rồi so khớp lại. Chưa thể tiếp tục.','Thử lại','warn')
     passed=flow.matching_passes(m)
+    threshold_label=f'>{DISPLAY_MATCH_THRESHOLD:.2f}'.replace('.',',')+'%'
     return (box('KHỚP KHUÔN MẶT' if passed else 'CHƯA KHỚP — HÃY THỬ LẠI',
-                'Điểm quy đổi đã trên 70%. Bạn có thể chuyển sang kiểm tra quyền chủ động.' if passed else
-                'Điểm quy đổi chưa trên 70%. Hãy chụp lại chân dung, chụp chính diện đủ sáng; nếu ảnh trên giấy tờ mờ, quay lại bước giấy tờ. Chưa thể tiếp tục.',
+                f'Điểm quy đổi đã trên {DISPLAY_MATCH_THRESHOLD:g}%. Bạn có thể chuyển sang kiểm tra quyền chủ động.' if passed else
+                f'Điểm quy đổi chưa trên {DISPLAY_MATCH_THRESHOLD:g}%. Hãy chụp lại chân dung, chụp chính diện đủ sáng; nếu ảnh trên giấy tờ mờ, quay lại bước giấy tờ. Chưa thể tiếp tục.',
                 'Khớp' if passed else 'Thử lại','done' if passed else 'warn')
-            +'<div class="detail-card">'+pairs([('Điểm tương đồng (quy đổi)',f'{display_face_score(m["similarity_percent"]):.2f}%'),('Điều kiện khớp','>70,00%'),('Thời gian',f'{m["seconds"]:.2f} giây')])
+            +'<div class="detail-card">'+pairs([('Điểm tương đồng (quy đổi)',f'{display_face_score(m["similarity_percent"]):.2f}%'),('Điều kiện khớp',threshold_label),('Thời gian',f'{m["seconds"]:.2f} giây')])
             +'<p>Điểm quy đổi phục vụ minh họa, không phải xác suất xác minh đúng danh tính.</p>'
             +'</div>')
 
@@ -114,7 +115,7 @@ def summary_card(state):
         ('Phân tích ảnh chân dung',pad),
         ('So khớp khuôn mặt','Đạt điều kiện so khớp' if matched else 'Chưa đạt / chưa có kết quả'),
         ('Điểm tương đồng (quy đổi)',f'{face:.2f}%' if face is not None else 'Chưa có kết quả'),
-        ('Ngưỡng so khớp','Trên 70% trên thang điểm quy đổi'),
+        ('Ngưỡng so khớp',f'Trên {DISPLAY_MATCH_THRESHOLD:g}% trên thang điểm quy đổi'),
         ('Thời gian xử lý giấy tờ',duration(d.get('seconds'))),
         ('Thời gian phân tích chân dung / so khớp',duration(p.get('seconds'))+' / '+duration(m.get('seconds')))])
     rows=''

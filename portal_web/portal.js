@@ -2,7 +2,39 @@
 let me=null, current=null, statuses={}, stream=null, portraitBlob=null, navigationId=0, createPending=false;
 let questionnaire=null;
 let selectingProfiles=false, profileRows=[], selectedProfiles=new Map(), deletingProfiles=false, refreshSequence=0;
-let leavePromise=null, writesPending=0, capturePending=false;
+let leavePromise=null, confirmPromise=null, writesPending=0, capturePending=false;
+const REMEMBER_USER_KEY='chuvi_remember_username';
+const EYE_OPEN_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_CLOSED_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M9.9 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18.2 18.2 0 0 1-3.2 4.2M6.6 6.6A17.7 17.7 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 4.4-.9"/></svg>';
+function openConfirmDialog({badge='XÁC NHẬN',title='',description='',details=[],confirmLabel='Xác nhận',cancelLabel='Hủy',tone='primary'}){
+ if(confirmPromise)return confirmPromise;
+ const dialog=$('confirm-dialog');
+ confirmPromise=new Promise(resolve=>{
+  const badgeEl=$('confirm-badge'),detailsEl=$('confirm-details'),okBtn=$('confirm-ok'),cancelBtn=$('confirm-cancel');
+  badgeEl.textContent=badge;
+  badgeEl.className='confirm-badge is-'+(tone==='danger'?'danger':tone==='warning'?'warning':'primary');
+  $('confirm-title').textContent=title;
+  $('confirm-description').textContent=description;
+  detailsEl.replaceChildren();
+  const rows=(details||[]).filter(([,v])=>v!=null&&String(v).trim()!=='');
+  detailsEl.hidden=rows.length===0;
+  for(const [k,v] of rows){
+   const dt=document.createElement('dt');dt.textContent=k;
+   const dd=document.createElement('dd');dd.textContent=String(v);
+   detailsEl.append(dt,dd);
+  }
+  cancelBtn.textContent=cancelLabel;
+  okBtn.textContent=confirmLabel;
+  okBtn.className=tone==='danger'?'danger-solid':'primary';
+  const finish=result=>{dialog.close();confirmPromise=null;resolve(result);};
+  cancelBtn.onclick=()=>finish(false);
+  okBtn.onclick=()=>finish(true);
+  dialog.onclick=e=>{if(e.target===dialog)finish(false);};
+  dialog.oncancel=e=>{e.preventDefault();finish(false);};
+  dialog.showModal();
+ });
+ return confirmPromise;
+}
 const previewURLs=new Map();let validationSequence=0;
 function releasePreviews(){for(const url of previewURLs.values())URL.revokeObjectURL(url);previewURLs.clear();}
 const isDraft=()=>me?.role==='customer'&&current?.status==='draft'&&current.version===0;
@@ -300,7 +332,7 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  }
  bind('review',()=>{if(!requireAgreement($('agree'),'Vui lòng xác nhận thông tin trên giấy tờ.'))return;return act('review',{agreed:true});});
  bind('submit',()=>{if(!requireAgreement($('ack'),'Vui lòng xác nhận đã đọc nội dung cảnh báo.'))return;return act('submit',{agreed:true});});
- bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>staffDecision('request_info'));bind('approve-case',()=>staffDecision('approve'));bind('reject-case',()=>staffDecision('reject'));bind('close-case',()=>staffDecision('close'));bind('withdraw',async()=>{if(confirm('Bạn muốn rút hồ sơ này? Lịch sử vẫn được lưu.'))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
+ bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>staffDecision('request_info'));bind('approve-case',()=>staffDecision('approve'));bind('reject-case',()=>staffDecision('reject'));bind('close-case',()=>staffDecision('close'));bind('withdraw',async()=>{const code='CV-'+p.id.slice(0,8).toUpperCase();if(await openConfirmDialog({badge:'XÁC NHẬN RÚT HỒ SƠ',title:`Bạn muốn rút hồ sơ ${code}?`,description:'Hồ sơ sẽ dừng xử lý và chuyển sang trạng thái Đã rút. Lịch sử xử lý và thông tin đã gửi vẫn được lưu để đối chiếu.',details:[['Mã hồ sơ',code],['Trạng thái hiện tại',statuses[p.status]||p.status]],confirmLabel:'Xác nhận rút hồ sơ',cancelLabel:'Giữ hồ sơ',tone:'danger'}))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
  const ack=$('ack')||$('withdraw-ack');if(ack)ack.onchange=()=>{if($('submit'))$('submit').classList.toggle('awaiting-consent',!ack.checked);if($('withdraw')&&d?.risk?.level==='Cao')$('withdraw').disabled=!ack.checked;};
  if($('documents')){
   const form=$('documents');
@@ -392,9 +424,47 @@ async function upload(kind,fd){
 document.querySelectorAll('form').forEach(form=>form.noValidate=true);
 document.addEventListener('submit',e=>{if(!validateForm(e.target)){e.preventDefault();e.stopImmediatePropagation();}},true);
 for(const event of ['input','change'])document.addEventListener(event,e=>{const f=e.target;if(f.matches('input,select,textarea')&&f.validity.valid&&(f.type!=='checkbox'||f.checked))clearFieldError(f);});
-$('login').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/login',data);e.target.reset();await boot(true);});};
-$('register').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/register',data);e.target.reset();say('Đã tạo tài khoản. Bạn có thể đăng nhập.');});};
-$('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;await endCall();await api('/api/logout',{});me=null;history.replaceState(null,'','#/ho-so');showAuth();});
+function setPasswordVisible(btn,visible){
+ const input=btn?.closest('.password-field')?.querySelector('input');
+ if(!input)return;
+ input.type=visible?'text':'password';
+ btn.setAttribute('aria-pressed',String(visible));
+ const label=visible?'Ẩn mật khẩu':'Hiển thị mật khẩu';
+ btn.setAttribute('aria-label',label);btn.setAttribute('title',label);
+ btn.innerHTML=visible?EYE_CLOSED_SVG:EYE_OPEN_SVG;
+}
+function resetPasswordToggles(root=document){
+ root.querySelectorAll('.toggle-password').forEach(btn=>setPasswordVisible(btn,false));
+}
+function restoreRememberedLogin(){
+ try{
+  const saved=localStorage.getItem(REMEMBER_USER_KEY)||'';
+  const userInput=$('login')?.querySelector('input[name="username"]');
+  const rememberBox=$('remember-login');
+  if(userInput&&saved){userInput.value=saved;if(rememberBox)rememberBox.checked=true;}
+  else if(rememberBox){rememberBox.checked=false;}
+ }catch(_){}
+}
+document.querySelectorAll('.toggle-password').forEach(btn=>{
+ btn.onclick=()=>{setPasswordVisible(btn,btn.getAttribute('aria-pressed')!=='true');};
+});
+restoreRememberedLogin();
+$('login').onsubmit=e=>{
+ e.preventDefault();
+ const raw=Object.fromEntries(new FormData(e.target));
+ const remember=Boolean($('remember-login')?.checked);
+ const payload={username:raw.username,password:raw.password,remember};
+ safe(async()=>{
+  await api('/api/login',payload);
+  try{
+   if(remember)localStorage.setItem(REMEMBER_USER_KEY,String(raw.username||'').trim());
+   else localStorage.removeItem(REMEMBER_USER_KEY);
+  }catch(_){}
+  e.target.reset();resetPasswordToggles(e.target);restoreRememberedLogin();await boot(true);
+ });
+};
+$('register').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/register',data);e.target.reset();resetPasswordToggles(e.target);say('Đã tạo tài khoản. Bạn có thể đăng nhập.');});};
+$('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;await endCall();await api('/api/logout',{});me=null;history.replaceState(null,'','#/ho-so');showAuth();restoreRememberedLogin();});
 $('select-profiles').onclick=()=>{selectingProfiles=!selectingProfiles;selectedProfiles.clear();renderProfileRows();};
 $('delete-selected').onclick=openDeleteProfiles;
 $('new-profile').onclick=()=>safe(createProfile);

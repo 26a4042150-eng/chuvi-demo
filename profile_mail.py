@@ -9,6 +9,7 @@ import ssl
 import uuid
 import re
 from threading import RLock
+from core import DISPLAY_MATCH_THRESHOLD
 from profile_archive import archive_directory, load_profile
 
 RECIPIENT='26a4042150@hvnh.edu.vn'
@@ -74,7 +75,7 @@ def report_message(record):
         'OCR mặt sau: '+('Đã xử lý' if checks.get('back_ocr_processed') else 'Chưa có kết quả'),
         'Phân tích ảnh chân dung: '+{True:'Chưa phát hiện tín hiệu ảnh giả mạo',False:'Phát hiện tín hiệu ảnh giả mạo'}.get(checks.get('passive_pad_signal'),'Chưa có kết quả'),
         'So khớp khuôn mặt: '+('Đạt điều kiện so khớp' if checks.get('face_matched') else 'Chưa đạt / chưa có kết quả'),
-        'Ngưỡng so khớp: Trên 70% trên thang điểm quy đổi',
+        f'Ngưỡng so khớp: Trên {DISPLAY_MATCH_THRESHOLD:g}% trên thang điểm quy đổi',
         'Thời gian xử lý giấy tờ: '+seconds(timings.get('ocr_seconds')),
         'Thời gian phân tích chân dung: '+seconds(timings.get('portrait_seconds')),
         'Thời gian so khớp: '+seconds(timings.get('matching_seconds'))]

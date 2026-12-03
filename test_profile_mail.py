@@ -15,7 +15,7 @@ class TestMailArchive(unittest.TestCase):
         self.state={'step':5,'consent':True,'reviewed':True,'ui_answers':[NO]*5,
             'document':{'status':'complete','front':'f','back':'b','back_rows':['text'],'fields':{'Họ và tên':'NGƯỜI MẪU','Ngày sinh':'01/01/2000','Số định danh':'999123456789'},'seconds':1.2},
             'portrait':{'path':'p','pad_signal':True,'seconds':.3},
-            'matching':{'status':'processed','matched':True,'similarity_percent':80,'seconds':.4},
+            'matching':{'status':'processed','matched':True,'similarity_percent':60,'seconds':.4},
             'risk':evaluate_rules(*([NO]*5))}
     def submit(self):
         return archive.save_profile(self.state,'submitted',self.folder)['submission']['id']

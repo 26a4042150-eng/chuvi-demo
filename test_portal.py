@@ -208,6 +208,23 @@ class TestPortal(unittest.TestCase):
             self.assertEqual(c.post('/api/login',json={'username':'missing','password':'wrong'}).status_code,401)
         self.assertEqual(c.post('/api/login',json={'username':'missing','password':'wrong'}).status_code,429)
 
+    def test_login_remember_and_ui_controls(self):
+        c=TestClient(self.app);self.addCleanup(c.close)
+        short=c.post('/api/login',json={'username':'customer_a','password':PASSWORD,'remember':False})
+        self.assertEqual(short.status_code,200)
+        self.assertNotIn('max-age=',short.headers.get('set-cookie','').lower())
+        long=c.post('/api/login',json={'username':'customer_a','password':PASSWORD,'remember':True})
+        self.assertEqual(long.status_code,200)
+        self.assertIn('max-age=1209600',long.headers.get('set-cookie','').lower())
+        home=c.get('/').text
+        self.assertIn('id="confirm-dialog"',home)
+        self.assertIn('id="remember-login"',home)
+        self.assertIn('class="toggle-password"',home)
+        for asset in ('/static/portal.js','/static/portal_staff.js'):
+            js=c.get(asset).text
+            self.assertNotIn('confirm(',js)
+            self.assertNotIn('alert(',js)
+
     def test_customer_isolation_and_staff_cannot_edit(self):
         pid=self.new()
         self.assertEqual(self.b.get('/api/profiles/'+pid).status_code,404)
