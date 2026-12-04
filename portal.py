@@ -322,10 +322,14 @@ def create_app(data_dir=None):
     def document_preview(pid:str,side:str,request:Request):
         actor=user(request)
         row=store.get(pid,actor)
-        if side not in ('front','back'):
+        if side not in ('front','back','portrait'):
             raise CaseError('Không tìm thấy ảnh.',404)
-        document=json.loads(row['state_json']).get('document') or {}
-        stored=document.get(side+'_preview') or document.get(side)
+        state=json.loads(row['state_json'])
+        document=state.get('document') or {}
+        if side=='portrait':
+            stored=(state.get('portrait') or {}).get('path')
+        else:
+            stored=document.get(side+'_preview') or document.get(side)
         if not stored:
             raise CaseError('Không tìm thấy ảnh.',404)
         path=Path(stored).resolve()
@@ -488,12 +492,30 @@ def existing_server(port):
 
 def main():
     parser=argparse.ArgumentParser(description='ChủVí — hai phân hệ có đăng nhập')
-    parser.add_argument('--create-staff',metavar='USERNAME')
+    account_action=parser.add_mutually_exclusive_group()
+    account_action.add_argument('--create-staff',metavar='USERNAME')
+    account_action.add_argument('--create-demo-accounts',action='store_true',
+                                help='Create shared accounts for demo data.')
     parser.add_argument('--open-browser',action='store_true')
     parser.add_argument('--port',type=int,default=int(os.environ.get('CHUVI_PORT','7861')))
     args=parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error('Cổng cần nằm trong khoảng 1–65535.')
+    if args.create_demo_accounts:
+        store=CaseStore(DATA/'chuvi.sqlite3')
+        for username,name,role in (
+            ('nhanvien','Nhân viên demo','staff'),
+            ('khachhang','Khách hàng demo','customer'),
+        ):
+            try:
+                store.create_user(username,'123456',name,role)
+            except CaseError as exc:
+                if exc.status != 409:
+                    raise SystemExit(str(exc)) from None
+                print(f'Tên đăng nhập {username} đã tồn tại. Giữ tài khoản hiện có.')
+            else:
+                print(f'Đã tạo tài khoản demo: {username}')
+        return
     if args.create_staff:
         password=getpass.getpass('Mật khẩu nhân viên (ít nhất 6 ký tự): ')
         if password!=getpass.getpass('Nhập lại mật khẩu: '):

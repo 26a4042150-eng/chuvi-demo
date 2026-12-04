@@ -96,7 +96,7 @@ class TestPortal(unittest.TestCase):
             ('portrait_error',RuntimeError('private/model/path'),None,'error',3),
             ('missing_face',ValueError('private/image/path'),None,'error',3),
             ('document_face_error',None,ValueError('private/document/path'),'error',3),
-            ('at_threshold',None,face_similarity(.5),'no_match',3),
+            ('at_threshold',None,face_similarity(.3),'no_match',3),
             ('matched',None,face_similarity(.1),'passed',3),
         ]
         for name,portrait_error,matching,status,step in cases:

@@ -10,7 +10,7 @@ Theo lựa chọn của Tín, lấy các mục **1, 2, 3, 5, 11** từ phạm vi
 - Tìm theo mã hồ sơ hoặc tên khách hàng đã tiếp nhận (hỗ trợ không dấu), lọc trạng thái và mức cảnh báo. Nhận hồ sơ để xem chi tiết; giữ chat và cuộc gọi hiện có.
 - Khi đang xem xét, nhập phản hồi rồi chọn **Yêu cầu bổ sung**, **Duyệt hồ sơ**, **Từ chối hồ sơ** hoặc **Kết thúc tư vấn**. Duyệt/từ chối có xác nhận, lưu lịch sử đúng tài khoản nhân viên và thông báo cho khách. Đây không phải phê duyệt mở tài khoản ngân hàng.
 - **Xuất CSV theo bộ lọc** tải các hồ sơ trong phạm vi được xem, có UTF-8 BOM để đọc tiếng Việt trong Excel. Không xuất ảnh, số định danh hoặc nội dung trò chuyện. Hồ sơ chưa tiếp nhận không lộ tên khách hàng.
-- Mục 11: điểm so khớp gốc phải **trên 50**, tương ứng điểm hiển thị **trên 60%** theo phép cộng 10 điểm đang dùng. Đúng ngưỡng vẫn không đạt. Đây là thay đổi quy tắc bản thực hành theo lựa chọn của Tín, không phải huấn luyện lại hoặc kiểm chứng độ chính xác mô hình. Kết quả đã lưu không tự tính lại; cần so khớp lại để áp dụng cho kết quả cũ. Vẫn hiển thị kết quả và đợi khách bấm **Tiếp tục**.
+- Mục 11: điểm so khớp gốc phải **trên 70%**, giao diện hiển thị trực tiếp điểm gốc. Đúng ngưỡng vẫn không đạt. Đây là thay đổi quy tắc bản thực hành theo lựa chọn của Tín, không phải huấn luyện lại hoặc kiểm chứng độ chính xác mô hình. Kết quả đã lưu không tự tính lại; cần so khớp lại để áp dụng cho kết quả cũ. Vẫn hiển thị kết quả và đợi khách bấm **Tiếp tục**.
 
 Không lấy phân công lại, đăng nhập giả, tài khoản cố định `NV01`, kho JSON riêng, tự tạo hồ sơ mẫu hay tự chuyển bước từ nhánh Vanh. Phần Tùng tiếp tục để riêng.
 
@@ -52,7 +52,7 @@ Màn hình chính mới dùng FastAPI và HTML/JavaScript để mọi truy cập
 
 Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại từ Chân dung sẽ mở lại Giấy tờ cùng kết quả OCR đã lưu. Hồ sơ đang làm từ bản sáu bước vẫn tiếp tục được; trạng thái nội bộ được giữ tương thích với dữ liệu cũ.
 
-Điểm khuôn mặt hiển thị là điểm quy đổi, không phải xác suất chính xác. Ngưỡng hiện tại: điểm gốc trên 50, tương ứng hiển thị trên 60%. Portal sử dụng bộ câu hỏi theo hoàn cảnh trong `risk_rules.py`; bản Gradio cũ vẫn dùng 5 câu hỏi để đối chiếu. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
+Điểm khuôn mặt hiển thị là điểm tương đồng cosine, không phải xác suất chính xác. Ngưỡng hiện tại: điểm gốc trên 70%. Portal sử dụng bộ câu hỏi theo hoàn cảnh trong `risk_rules.py`; bản Gradio cũ vẫn dùng 5 câu hỏi để đối chiếu. Chưa xác thực NFC, dữ liệu dân cư hay liveness đạt chuẩn.
 
 ## Bộ câu hỏi theo hoàn cảnh — 28/11/2026
 
@@ -67,8 +67,16 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 ## Chạy
 1. Chạy `CHAY_DEMO.bat` hoặc Ctrl+Shift+B trong VS Code. Trang mới mở tại **http://127.0.0.1:7861** (có thể đổi bằng `CHUVI_PORT`).
 2. Chọn **Đăng ký khách hàng**, tự đặt tên đăng nhập và mật khẩu ít nhất 10 ký tự.
-3. Để thử phân hệ ngân hàng: chạy `TAO_NHAN_VIEN.bat`, tự nhập mật khẩu hai lần. Tên đăng nhập được tạo là **nhanvien**. Không có mật khẩu mặc định.
+3. Để thử phân hệ nhân viên, đăng nhập bằng **nhanvien** với mật khẩu **123456**.
 4. Dùng cửa sổ ẩn danh/trình duyệt khác đăng nhập nhân viên để thử hai vai trò đồng thời. Hai tab cùng trình duyệt dùng chung phiên đăng nhập.
+
+Khi chạy, `CHAY_DEMO.bat` tự tạo các tài khoản demo còn thiếu trong cơ sở dữ liệu đang dùng.
+
+Đăng nhập bằng `nhanvien` (nhân viên) hoặc `khachhang` (khách hàng), cùng mật khẩu
+`123456`. Tài khoản đã tồn tại sẽ được giữ nguyên. Mọi người truy cập cùng máy chủ
+có thể đăng nhập bằng các tài khoản này từ trình duyệt riêng. Người dùng cùng một
+tài khoản xem chung dữ liệu của tài khoản đó. Chỉ dùng các tài khoản này với dữ
+liệu thực hành.
 
 Sau khi đăng nhập, khách vào **Hồ sơ của tôi**, chỉ thấy danh sách hồ sơ của mình. **Tạo hồ sơ** mở phiên nhập gồm 5 bước, chưa đưa vào danh sách. Khi quay lại danh sách, bấm Back của trình duyệt hoặc đăng xuất, hộp thoại có ba lựa chọn: **Lưu nháp**, **Hủy hồ sơ**, **Tiếp tục nhập**. Lưu nháp giữ các bước đã xử lý và câu hỏi/tự luận đang nhập để mở lại; hủy xóa hồ sơ chưa nộp cùng ảnh đã tải lên. Ảnh mới chọn nhưng chưa xử lý cần chọn lại. Rút yêu cầu đã nộp giữ lại lịch sử; xóa trong danh sách là thao tác riêng bên dưới.
 

@@ -8,13 +8,13 @@ YES = 'Có'
 NO = 'Không'
 UNKNOWN = 'Chưa rõ / Không muốn trả lời'
 
-MATCH_PERCENT_THRESHOLD = 50.0
+MATCH_PERCENT_THRESHOLD = 70.0
 
 def face_similarity(distance):
     """Display score, NOT a calibrated probability or another vendor's match score.
 
     Clip cosine similarity to [0,1], express as percent, and use the same
-    two-decimal value for display and decision so 50.00% never silently passes.
+    two-decimal value for display and decision so 70.00% never silently passes.
     """
     distance = float(distance)
     if not math.isfinite(distance) or not -1e-6 <= distance <= 2.000001:
@@ -24,12 +24,12 @@ def face_similarity(distance):
             'matched':score > MATCH_PERCENT_THRESHOLD,
             'score_definition':'clip(100 * (1 - cosine_distance), 0, 100), rounded to 2 decimals; not a probability'}
 
-DISPLAY_SCORE_OFFSET = 30.0
-DISPLAY_MATCH_THRESHOLD = MATCH_PERCENT_THRESHOLD + DISPLAY_SCORE_OFFSET
+
+DISPLAY_MATCH_THRESHOLD = MATCH_PERCENT_THRESHOLD
 
 def display_face_score(raw):
     """Presentation scale only; never used to alter model output or matching decisions."""
-    return None if raw is None else round(min(100.0,max(0.0,float(raw)+DISPLAY_SCORE_OFFSET)),2)
+    return None if raw is None else round(min(100.0,max(0.0,float(raw))),2)
 
 def fold(value):
     return ''.join(c for c in unicodedata.normalize('NFD', value)

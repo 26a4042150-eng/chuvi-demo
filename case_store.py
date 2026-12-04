@@ -383,6 +383,8 @@ class CaseStore:
             row['draft']['identity_result']=workflow.identity_feedback(state)
             row['draft']['camera_test_skip']=state.get('camera_test_skip') is True
             row['draft']['safety_notice_read']=workflow.has_read_safety_notice(state)
+            if (state.get('portrait') or {}).get('path'):
+                row['draft']['portrait_preview']=f'/api/profiles/{pid}/document-preview/portrait?revision={row["revision"]}'
             row['draft']['document_previews']={side:f'/api/profiles/{pid}/document-preview/{side}?revision={row["revision"]}'
                                                for side in ('front','back') if document.get(side)}
         return row

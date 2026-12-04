@@ -69,7 +69,8 @@ def accept_consent(state, agreed):
 def process_documents(state, front, back, rotation=0, autocrop=True, thorough=False):
     require(state, bool(front and back), 'Cần ảnh mặt trước và mặt sau. Dữ liệu mẫu cũng phải có đủ hai mặt.')
     s=invalidate(state,1)
-    s['document']={'status':'error','fields':{},'rows':[], 'notes':[], 'key':None}
+    s['document']={'status':'error','fields':{},'rows':[], 'notes':[], 'key':None,
+                   'front':str(front),'back':str(back)}
     # Do not keep private array previews in global caches or report JSON.
     preview=None
     try:
@@ -88,10 +89,14 @@ def process_documents(state, front, back, rotation=0, autocrop=True, thorough=Fa
         back_ids=back_type['identity_numbers']
         if front_id and back_ids and front_id not in back_ids:
             errors.append('Số định danh đọc được ở hai mặt không nhất quán. Hãy kiểm tra và chọn lại ảnh.')
+        missing=[field for field in REQUIRED if not ocr['fields'].get(field)]
+        status='invalid' if errors else ('incomplete' if missing else 'complete')
+        if status=='incomplete':
+            errors.append('Chưa đọc được ở mặt trước: '+', '.join(missing)+'. Vui lòng kiểm tra lại ảnh mặt trước.')
         back_notes=back_ocr['notes']
         preview=[(ocr['preview'],'Mặt trước sau xử lý'),(back_ocr['preview'],'Mặt sau sau xử lý')]
         s['document']={
-            'status':'invalid' if errors else ('complete' if all(ocr['fields'].get(k) for k in REQUIRED) else 'incomplete'),
+            'status':status,
             'validation_errors':errors,'front_type':front_type,'back_type':back_type,
             'back_rows':back_ocr['rows'],'back_fields':back_type['extra_fields'],
             'fields':ocr['fields'], 'rows':ocr['rows'], 'notes':ocr['notes'],
@@ -106,6 +111,9 @@ def process_documents(state, front, back, rotation=0, autocrop=True, thorough=Fa
         if isinstance(exc,FlowError):
             raise
         s['document']['error']=type(exc).__name__
+        s['document']['validation_errors']=[
+            'Bộ đọc giấy tờ gặp lỗi xử lý. Hai ảnh đã được giữ lại để bạn thử lại.'
+        ]
     return s,preview
 
 def open_review(state):
@@ -134,7 +142,7 @@ def process_portrait(state, selfie, *, face_context=None):
         result.update({'status':'processed','path':str(selfie),'key':image_key(selfie)})
         s['portrait']=result
     except Exception as exc:
-        s['portrait']={'status':'error','error':type(exc).__name__,'pad_signal':None,
+        s['portrait']={'status':'error','path':str(selfie),'error':type(exc).__name__,'pad_signal':None,
                        'live_capture_verified':False}
     return s
 
@@ -276,7 +284,7 @@ def public_report(state):
         title='CHƯA HOÀN TẤT LUỒNG'
     elif r['has_flags']:
         title='CẦN HỖ TRỢ VỀ QUYỀN CHỦ ĐỘNG'
-    elif p.get('pad_signal') is not True or m.get('matched') is not True:
+    elif p.get('pad_signal') is not True or not matching_passes(m):
         title='CẦN KIỂM TRA ĐỊNH DANH BỔ SUNG'
     else:
         title='HOÀN THÀNH LUỒNG MINH HỌA — CHỜ XÁC MINH BỔ SUNG'
@@ -287,12 +295,12 @@ def public_report(state):
                       'back_received':bool(d.get('back')),'back_ocr_processed':bool(d.get('back_rows')),'information_reviewed':bool(s.get('reviewed')),
                       'document_authenticity':'not_integrated',
                       'passive_pad_signal':p.get('pad_signal'),
-                      'live_presence_verified':False,'face_matched':m.get('matched'),
+                      'live_presence_verified':False,'face_matched':matching_passes(m) if m.get('matched') is not None else None,
                       'face_similarity_percent':m.get('similarity_percent'),
                       'required_similarity_percent':MATCH_PERCENT_THRESHOLD,
                       'display_similarity_percent':display_face_score(m.get('similarity_percent')),
                       'display_match_threshold':DISPLAY_MATCH_THRESHOLD,
-                      'display_score_mapping':'min(100, raw_score + 10); presentation only',
+                      'display_score_mapping':'raw similarity percent',
                       'bank_database_check':'not_integrated'},
             'timings':{'ocr_seconds':d.get('seconds'),'portrait_seconds':p.get('seconds'),'matching_seconds':m.get('seconds')},
             'rules':r,'limitations':LIMITATIONS}

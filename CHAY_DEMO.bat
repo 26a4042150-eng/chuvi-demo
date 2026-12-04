@@ -1,17 +1,16 @@
 @echo off
+setlocal
 chcp 65001 >nul
 set "PYTHONUTF8=1"
 cd /d "%~dp0"
 if exist .venv\runtime\python.exe (
-  .venv\runtime\python.exe portal.py --open-browser
-  pause
-  exit /b
+  set "DEMO_PYTHON=.venv\runtime\python.exe"
+  goto start_demo
 )
 if exist "%~dp0..\..\work\chuvi-venv\Scripts\python.exe" (
   set "CHUVI_MODEL_DIR=%~dp0..\..\work\chuvi-models"
-  "%~dp0..\..\work\chuvi-venv\Scripts\python.exe" portal.py --open-browser
-  pause
-  exit /b
+  set "DEMO_PYTHON=%~dp0..\..\work\chuvi-venv\Scripts\python.exe"
+  goto start_demo
 )
 if not exist .venv\Scripts\python.exe (
   py -3.12 -m venv .venv
@@ -30,5 +29,14 @@ if not exist .venv\installed.ok (
   )
   echo installed>.venv\installed.ok
 )
-.venv\Scripts\python.exe portal.py --open-browser
+set "DEMO_PYTHON=.venv\Scripts\python.exe"
+
+:start_demo
+"%DEMO_PYTHON%" portal.py --create-demo-accounts
+if errorlevel 1 (
+  echo Khong the khoi tao tai khoan demo.
+  pause
+  exit /b 1
+)
+"%DEMO_PYTHON%" portal.py --open-browser
 pause

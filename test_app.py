@@ -167,7 +167,7 @@ class TestWorkflow(unittest.TestCase):
         self.assertIn('KIỂM TRA ĐỊNH DANH',flow.public_report(self.completed(False,True))['result'])
 
     def test_percent_boundary_gates_navigation_and_final_submission(self):
-        for distance,expected in [(.4999,True),(.5,False),(.5001,False),(.45,True)]:
+        for distance,expected in [(.2999,True),(.3,False),(.3001,False),(.45,False)]:
             with self.subTest(distance=distance), patch('workflow.compare_faces',return_value={**FACE,**face_similarity(distance),'distance':distance}):
                 s=flow.process_matching(self.ready_matching())
                 card=matching_card(s)
