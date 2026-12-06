@@ -50,9 +50,17 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 - Mỗi mức có giải thích và câu xác nhận riêng. Nút nộp bị khóa đến khi tích xác nhận. Mức Cao có thêm lựa chọn hủy yêu cầu; hủy cũng lưu xác nhận. Không tự mở tài khoản hoặc tự kết luận gian lận.
 - Bản nộp lưu phiên bản câu hỏi, từng câu trả lời/điểm, các mô tả tự luận, thời điểm/người xác nhận và nguyên văn nội dung đã xác nhận. Nhân viên được giao xem được thông tin này. Hàng đợi chỉ lộ mức cảnh báo cùng metadata hồ sơ, ưu tiên Cao rồi Trung bình rồi Thấp.
 - Nháp cũ 5 câu phải làm lại bước Cảnh báo trước khi nộp; các bản đã nộp cũ vẫn được giữ. Báo cáo kiểm tra JSON tải về không chứa tự luận; tự luận chỉ có trong chi tiết hồ sơ có phân quyền.
-- Chat, dashboard, thanh toán sandbox và kiểm tra mã băm toàn vẹn lúc nộp vẫn cần mô-đun bàn giao của Vanh/Tùng; chưa nghiệm thu tích hợp các phần đó.
+- Dashboard và kiểm tra mã băm toàn vẹn lúc nộp vẫn cần mô-đun bàn giao; thanh toán VNPay Sandbox được mô tả bên dưới.
 
 ## Chạy
+### Thanh toán sandbox VNPay
+- Sao chép `.env.example` thành `.env` và điền `VNPAY_TMN_CODE` cùng `VNPAY_HASH_SECRET` do môi trường VNPay Sandbox cấp.
+- Đặt `CHUVI_PUBLIC_BASE_URL` là địa chỉ công khai có thể truy cập lại VNPay (không dùng HTTP công khai khi triển khai thực; dùng HTTPS).
+- Trên bước Kết quả, khách xác nhận cảnh báo rồi bấm **Gửi hồ sơ và thanh toán**. VNPay Sandbox mở trong cửa sổ riêng với giao dịch mô phỏng 10.000 VNĐ; trang ChủVí vẫn mở và hiện thông báo thành công sau khi nhận kết quả.
+- Giao dịch có hạn 15 phút. Nếu hết hạn hoặc thất bại, hồ sơ vẫn là nháp và khách có thể thử lại bằng mã giao dịch mới. Máy chủ chỉ gửi hồ sơ sau callback/IPN thành công; thao tác gửi trực tiếp khi chưa trả tiền bị từ chối.
+- Callback `vnpay/return` và `vnpay/ipn` xác thực chữ ký, số tiền và mã giao dịch. Cập nhật thanh toán và gửi hồ sơ nằm trong cùng giao dịch SQLite; callback gửi lặp không tạo sự kiện, phiên bản hoặc thông báo trùng.
+- Thanh toán sandbox chỉ mô phỏng dịch vụ và không phê duyệt, không mở tài khoản ngân hàng hoặc ghi nhận dòng tiền thật.
+
 1. Chạy `CHAY_DEMO.bat` hoặc Ctrl+Shift+B trong VS Code. Trang mới mở tại **http://127.0.0.1:7861** (có thể đổi bằng `CHUVI_PORT`).
 2. Chọn **Đăng ký khách hàng**, tự đặt tên đăng nhập và mật khẩu ít nhất 10 ký tự.
 3. Để thử phân hệ ngân hàng: chạy `TAO_NHAN_VIEN.bat`, tự nhập mật khẩu hai lần. Tên đăng nhập được tạo là **nhanvien**. Không có mật khẩu mặc định.
@@ -120,7 +128,7 @@ Thông báo và danh sách tự cập nhật mỗi 10 giây; bấm **Làm mới*
 ## Chế độ email của bản Gradio cũ
 `start_with_email.py` được giữ để đối chiếu bản cũ ở cổng 7860. Đây là giao diện Gradio cũ, không dùng tài khoản, phân quyền hay SQLite mới. Không dùng đường khởi chạy này khi thuyết trình phân hệ mở rộng. Không nhập mật khẩu Gmail để chạy bản mới: nộp hồ sơ và thông báo mới hoạt động hoàn toàn trong hệ thống.
 
-Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard, thanh toán sandbox hoặc mã băm phát hiện thay đổi nội dung hồ sơ trong phần công việc này.
+Mã gửi SMTP cũ không được gọi khi nộp qua portal mới. Chưa tích hợp chat, dashboard hoặc mã băm phát hiện thay đổi nội dung hồ sơ trong phần công việc này.
 
 ## Kiểm thử
 Kịch bản, dữ liệu đầu vào/kết quả mong đợi và hướng dẫn bàn giao giao diện: [KICH_BAN_KIEM_THU.md](KICH_BAN_KIEM_THU.md). Bộ 7 câu hiện tại: [samples/canh_bao_hoan_canh.json](samples/canh_bao_hoan_canh.json). Bộ 5 câu của bản Gradio cũ: [samples/kich_ban_mau.json](samples/kich_ban_mau.json). Kết quả chạy và giới hạn: [KET_QUA_KIEM_THU.md](KET_QUA_KIEM_THU.md).

@@ -1,6 +1,8 @@
 """Real HTTP/SQLite checks; biometric engines are explicitly mocked."""
 import json
+import os
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -21,6 +23,8 @@ PORTRAIT={'face_count':1,'pad_signal':True,'model_score':.8,'model':'test double
 class TestPortal(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        payment_env=patch.dict(os.environ,{'VNPAY_TMN_CODE':'<disabled>','VNPAY_HASH_SECRET':'<disabled>'})
+        payment_env.start();self.addCleanup(payment_env.stop)
         self.app=create_app(self.tmp.name);self.store=self.app.state.store
         self.a=self.client('customer_a');self.b=self.client('customer_b')
         self.staff=self.client('staff_a','staff');self.staff2=self.client('staff_b','staff')
@@ -201,6 +205,131 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(guest.post('/api/login',json={'username':'valid','password':'wrong'}).status_code,401)
         self.assertEqual(self.a.post('/api/logout').status_code,200)
         self.assertEqual(self.a.get('/api/me').status_code,401)
+
+    def test_vnpay_sandbox_signature_amount_and_duplicate_callback(self):
+        import hashlib
+        import hmac
+        import vnpay
+        from urllib.parse import parse_qs, urlencode, urlparse
+        config={
+            'tmn_code':'TEST1234','hash_secret':'sandbox-secret',
+            'payment_url':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+            'public_base_url':'https://demo.example','ipn_url':'',
+        }
+        url=vnpay.build_payment_url('CVTEST0001',10000,'127.0.0.1','https://demo.example',config)
+        parsed=parse_qs(urlparse(url).query)
+        params={key:values[0] for key,values in parsed.items()}
+        self.assertEqual(params['vnp_Amount'],'1000000')
+        self.assertTrue(vnpay.verify_callback(params,config['hash_secret']))
+        self.assertEqual(vnpay.encode_value('Thanh toan dich vu'),'Thanh+toan+dich+vu')
+        expected_data=urlencode(sorted(
+            (key,value) for key,value in params.items()
+            if key not in ('vnp_SecureHash','vnp_SecureHashType')
+        ))
+        expected_hash=hmac.new(
+            config['hash_secret'].encode(),expected_data.encode(),hashlib.sha512).hexdigest()
+        self.assertEqual(params['vnp_SecureHash'],expected_hash)
+        params['vnp_Amount']='2000000'
+        self.assertFalse(vnpay.verify_callback(params,config['hash_secret']))
+
+        pid=self.new()
+        with self.store.connection() as c:
+            c.execute('UPDATE profiles SET state_json=? WHERE id=?',
+                      (json.dumps({'step':5,'risk':{'level':'Thấp','rules_version':'ChuVi-context-1.0'}}),pid))
+        actor={'id':self.a.get('/api/me').json()['id'],'role':'customer'}
+        first=self.store.create_payment(pid,actor)
+        second=self.store.create_payment(pid,actor)
+        self.assertEqual(first['txn_ref'],second['txn_ref'])
+        self.assertTrue(self.store.update_payment(pid,first['txn_ref'],'success','TX123','NCB','00','20261203223500'))
+        self.assertFalse(self.store.update_payment(pid,first['txn_ref'],'success','TX123','NCB','00','20261203223500'))
+        with self.store.connection() as c:
+            count=c.execute("SELECT COUNT(*) FROM events WHERE profile_id=? AND kind='payment_success'",(pid,)).fetchone()[0]
+        self.assertEqual(count,1)
+
+    def test_successful_payment_submits_once_and_failed_payment_does_not_submit(self):
+        pid=self.complete()
+        actor=self.actor(self.a)
+        revision=self.store.get(pid,actor)['revision']
+        failed=self.store.create_payment(pid,actor,revision,True)
+        self.assertTrue(self.store.update_payment(pid,failed['txn_ref'],'failed',response_code='24'))
+        self.assertEqual(self.store.get(pid,actor)['status'],'draft')
+
+        revision=self.store.get(pid,actor)['revision']
+        paid=self.store.create_payment(pid,actor,revision,True)
+        self.assertTrue(self.store.update_payment(pid,paid['txn_ref'],'success','TX123','NCB','00','20261204010000'))
+        self.assertFalse(self.store.update_payment(pid,paid['txn_ref'],'success','TX123','NCB','00','20261204010000'))
+        self.assertEqual(self.store.get(pid,actor)['status'],'submitted')
+        with self.store.connection() as c:
+            submitted_events=c.execute(
+                "SELECT COUNT(*) FROM events WHERE profile_id=? AND kind='submitted'",(pid,)).fetchone()[0]
+            versions=c.execute(
+                "SELECT COUNT(*) FROM versions WHERE profile_id=?",(pid,)).fetchone()[0]
+        self.assertEqual(submitted_events,1)
+        self.assertEqual(versions,1)
+
+    def test_expired_payment_keeps_draft_and_retry_uses_new_transaction(self):
+        pid=self.complete()
+        actor=self.actor(self.a)
+        revision=self.store.get(pid,actor)['revision']
+        first=self.store.create_payment(pid,actor,revision,True)
+        with self.store.connection() as c:
+            c.execute('UPDATE payments SET expires_at=? WHERE txn_ref=?',
+                      (time.time()-1,first['txn_ref']))
+
+        detail=self.store.detail(pid,actor)
+        self.assertEqual(detail['status'],'draft')
+        self.assertEqual(detail['payment']['status'],'expired')
+        with self.assertRaises(CaseError):
+            self.store.submit(pid,actor,revision,True,require_payment=True)
+
+        retry=self.store.create_payment(pid,actor,revision,True)
+        self.assertNotEqual(retry['txn_ref'],first['txn_ref'])
+        self.assertEqual(retry['status'],'pending')
+        self.assertGreater(retry['expires_at'],time.time())
+
+    def test_vnpay_callback_completes_submit_and_ipn_retry_is_idempotent(self):
+        import hashlib
+        import hmac
+        import vnpay
+        config=self.app.state.payment_config
+        config.update({
+            'enabled':True,'tmn_code':'TEST1234','hash_secret':'sandbox-secret',
+            'payment_url':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+            'public_base_url':'http://testserver','ipn_url':'',
+        })
+        pid=self.complete()
+        revision=self.store.get(pid,self.actor(self.a))['revision']
+        created=self.a.post(f'/api/profiles/{pid}/payment/vnpay',
+                            json={'revision':revision,'agreed':True})
+        self.assertEqual(created.status_code,200,created.text)
+        from urllib.parse import parse_qs, urlparse
+        params={key:values[0] for key,values in parse_qs(
+            urlparse(created.json()['redirect_url']).query).items()}
+        params.update({
+            'vnp_ResponseCode':'00','vnp_TransactionStatus':'00',
+            'vnp_TransactionNo':'TX123','vnp_BankCode':'NCB',
+            'vnp_PayDate':'20261204010000',
+        })
+        hash_data='&'.join(
+            f'{key}={vnpay.encode_value(value)}'
+            for key,value in sorted(params.items())
+            if key not in ('vnp_SecureHash','vnp_SecureHashType')
+        )
+        params['vnp_SecureHash']=hmac.new(
+            b'sandbox-secret',hash_data.encode(),hashlib.sha512).hexdigest()
+
+        returned=self.a.get('/api/payments/vnpay/return',params=params,follow_redirects=False)
+        self.assertEqual(returned.status_code,307)
+        self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'submitted')
+        retried=self.a.get('/api/payments/vnpay/ipn',params=params)
+        self.assertEqual(retried.json()['RspCode'],'00')
+        with self.store.connection() as c:
+            submitted=c.execute(
+                "SELECT COUNT(*) FROM events WHERE profile_id=? AND kind='submitted'",(pid,)).fetchone()[0]
+            paid=c.execute(
+                "SELECT COUNT(*) FROM events WHERE profile_id=? AND kind='payment_success'",(pid,)).fetchone()[0]
+        self.assertEqual(submitted,1)
+        self.assertEqual(paid,1)
 
     def test_login_throttled(self):
         c=TestClient(self.app);self.addCleanup(c.close)

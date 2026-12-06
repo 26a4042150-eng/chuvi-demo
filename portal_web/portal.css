@@ -5,6 +5,8 @@ dialog{max-width:540px;width:calc(100% - 28px);border:1px solid #dce5eb;border-r
 .list-heading,.list-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.list-heading{justify-content:space-between;margin-bottom:18px}.list-heading h2{margin:0}.list-controls{margin-left:auto}.profile-choice{margin:0;display:flex;align-items:center;padding:10px;cursor:pointer}.profile-choice input[type=checkbox]{appearance:none;display:grid;place-content:center;width:23px;height:23px;padding:0;margin:0;border:2px solid #91a9b4;border-radius:50%;background:white;cursor:pointer}.profile-choice input:checked{background:#087b68;border-color:#087b68}.profile-choice input:checked::after{content:'✓';color:white;font-size:15px;font-weight:700}.row.is-selected{background:#f0f8f5;border-radius:8px}.row>div{min-width:130px}.row>button{flex-shrink:0}#delete-profiles-list{max-height:180px;overflow:auto;line-height:1.8;padding-left:22px}#delete-profiles-error:not(:empty){color:#a3223b}@media(max-width:500px){.list-controls{width:100%;justify-content:flex-end}.profile-choice{padding:6px}.row>button{margin-left:auto}}
 
 #consent.awaiting-consent{opacity:.5;cursor:pointer}
+#message[data-kind=success]:not(:empty){background:#e8f6ed;border-color:#78b58b;color:#185b32}
+#message[data-kind=error]:not(:empty){background:#fff0f0;border-color:#d99494;color:#8f2020}
 
 /* Document review and consistent form feedback. */
 .card{border-radius:22px}.notice{border-radius:16px;padding:18px 20px}.notice h3{margin:0 0 10px}.notice p:last-child{margin-bottom:0}
