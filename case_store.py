@@ -97,6 +97,9 @@ class CaseStore:
                 c.execute('ALTER TABLE payments ADD COLUMN expires_at REAL')
             if 'provider' not in payment_columns:
                 c.execute("ALTER TABLE payments ADD COLUMN provider TEXT NOT NULL DEFAULT 'vnpay'")
+            if 'checkout_token' not in payment_columns:
+                c.execute('ALTER TABLE payments ADD COLUMN checkout_token TEXT')
+            c.execute('CREATE UNIQUE INDEX IF NOT EXISTS payment_checkout_token ON payments(checkout_token)')
             c.execute('UPDATE payments SET expires_at=created+? WHERE expires_at IS NULL',
                       (PAYMENT_TTL_SECONDS,))
 
@@ -507,6 +510,45 @@ class CaseStore:
             row=c.execute('''SELECT profile_id,txn_ref,amount,status,expires_at,provider
                              FROM payments WHERE txn_ref=?''',(txn_ref,)).fetchone()
             return dict(row) if row else None
+
+    def demo_checkout_token(self,pid,user):
+        """Issue an opaque, transaction-scoped Sandbox link for the owner."""
+        with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
+            profile=self._get(c,pid,user)
+            if user['role']!='customer' or profile['status']!='approved':
+                raise CaseError('Chỉ chủ hồ sơ đã duyệt mới được lấy mã QR.',403)
+            self._expire_pending_payments(c,pid,time.time())
+            payment=c.execute('SELECT * FROM payments WHERE profile_id=? ORDER BY created DESC LIMIT 1',(pid,)).fetchone()
+            if not payment or payment['provider']!='demo' or payment['status']!='pending' or payment['submit_revision']!=profile['revision']:
+                return None
+            token=payment['checkout_token'] or secrets.token_urlsafe(32)
+            if not payment['checkout_token']:
+                c.execute('UPDATE payments SET checkout_token=? WHERE id=?',(token,payment['id']))
+            return token
+
+    def demo_checkout(self,token,confirm=False):
+        """Read or confirm a single Sandbox payment, without exposing customer data."""
+        with self.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
+            payment=c.execute("SELECT * FROM payments WHERE checkout_token=? AND provider='demo'",(token,)).fetchone()
+            if not payment:
+                raise CaseError('Không tìm thấy giao dịch.',404)
+            pid=payment['profile_id']
+            self._expire_pending_payments(c,pid,time.time())
+            payment=c.execute('SELECT * FROM payments WHERE id=?',(payment['id'],)).fetchone()
+            profile=c.execute('SELECT * FROM profiles WHERE id=?',(pid,)).fetchone()
+            status=payment['status']
+            if status=='pending' and (profile['status']!='approved' or profile['revision']!=payment['submit_revision'] or not payment['submit_agreed']):
+                status='expired'
+            if confirm and status=='pending':
+                now=time.time()
+                c.execute("UPDATE payments SET status='success',updated=? WHERE id=?",(now,payment['id']))
+                actor={'id':profile['owner_id'],'role':'customer'}
+                self.event(c,pid,actor,'payment_success','Thanh toán Sandbox thành công.')
+                self._complete_paid_profile(c,profile,actor)
+                status='success'
+            return {'txn_ref':payment['txn_ref'],'amount':payment['amount'],'status':status,'expires_at':payment['expires_at']}
 
     def update_payment(self,pid,txn_ref,status,transaction_no='',bank_code='',response_code='',pay_date='',provider='vnpay',actor=None):
         with self.connection() as c:

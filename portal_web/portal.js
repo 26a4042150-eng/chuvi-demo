@@ -371,10 +371,11 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
   else if(me.role==='customer'){
    html+=`<div class="payment-layout"><div class="payment-bank"><p class="payment-bank-label">${p.payment_mode==='demo'?'Ngân hàng thử nghiệm':'Cổng thanh toán'}</p><div class="payment-bank-brand"><span class="payment-bank-icon" aria-hidden="true">▥</span><strong>${esc(method)}</strong></div><p class="payment-bank-label">Số tiền thanh toán</p><div class="payment-amount">10.000 <small>VNĐ</small></div><p class="muted">Nội dung: Thanh toán hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</p>`;
    if(['failed','expired'].includes(payment?.status))html+='<p class="notice warning">Giao dịch chưa thành công hoặc đã hết hạn. Bạn có thể thử lại.</p>';
-   if(pending)html+='<div class="actions"><button id="demo-success" class="primary">Xác nhận thanh toán</button><button id="demo-failed">Hủy giao dịch</button></div>';
+   if(pending)html+=`<p class="notice">Đang chờ xác nhận thanh toán.</p><div class="actions"><a class="payment-open-link" id="open-payment-form" href="/api/profiles/${esc(p.id)}/payment/demo/open" target="_blank" rel="noopener noreferrer">Mở trang thanh toán</a><button id="demo-failed">Hủy giao dịch</button></div>`;
    else html+=`<button id="pay-approved" class="primary">${payment?.status==='success'?'Xác nhận hoàn tất (đã thanh toán)':'Thanh toán 10.000 VNĐ'}</button>`;
    html+='</div>';
-   if(p.payment_mode==='demo')html+=`<div class="payment-qr"><h4>Mã QR thanh toán</h4><img id="payment-qr-image" src="/api/profiles/${esc(p.id)}/payment/demo/qr?ref=${encodeURIComponent(payment?.txn_ref||'new')}" alt="Mã QR Sandbox của ngân hàng thử nghiệm ChủVí" width="192" height="192"><p>Mã QR Sandbox · Không chuyển tiền thật</p></div>`;
+   if(p.payment_mode==='demo'&&pending)html+=`<div class="payment-qr"><h4>Mã QR thanh toán</h4><img id="payment-qr-image" src="/api/profiles/${esc(p.id)}/payment/demo/qr?ref=${encodeURIComponent(payment.txn_ref)}" alt="Mã QR mở trang thanh toán Sandbox của ChủVí Bank" width="192" height="192"><p>Quét QR bằng camera điện thoại cùng Wi-Fi để mở trang thanh toán.</p><p>Sandbox · Không chuyển tiền thật</p></div>`;
+   else if(p.payment_mode==='demo')html+='<div class="payment-qr payment-qr-gateway"><h4>Mã QR thanh toán</h4><p>Bấm Thanh toán để tạo mã QR.</p></div>';
    else html+='<div class="payment-qr payment-qr-gateway"><h4>Mã QR thanh toán</h4><p>Mở VNPay để chọn ngân hàng và nhận mã QR từ cổng thanh toán.</p></div>';
    html+='</div>';
   }else html+='<p>Phí dịch vụ: <strong>10.000 VNĐ</strong></p><p>Đang chờ khách hàng thanh toán. Nhân viên không thực hiện thay khách.</p>';
@@ -478,7 +479,7 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
    throw error;
   }finally{demoPaymentBusy=false;writesPending--;buttons.forEach(button=>button.disabled=false);}
  };
- bind('demo-success',()=>demoResult('success'));bind('demo-failed',()=>demoResult('failed'));
+ bind('demo-failed',()=>demoResult('failed'));
  bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>staffDecision('request_info'));bind('approve-case',()=>staffDecision('approve'));bind('reject-case',()=>staffDecision('reject'));bind('close-case',()=>staffDecision('close'));bind('withdraw',async()=>{const code='CV-'+p.id.slice(0,8).toUpperCase();if(await openConfirmDialog({badge:'XÁC NHẬN RÚT HỒ SƠ',title:`Bạn muốn rút hồ sơ ${code}?`,description:'Hồ sơ sẽ dừng xử lý và chuyển sang trạng thái Đã rút. Lịch sử xử lý và thông tin đã gửi vẫn được lưu để đối chiếu.',details:[['Mã hồ sơ',code],['Trạng thái hiện tại',statuses[p.status]||p.status]],confirmLabel:'Xác nhận rút hồ sơ',cancelLabel:'Giữ hồ sơ',tone:'danger'}))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
  const ack=$('ack')||$('withdraw-ack');if(ack)ack.onchange=()=>{if($('submit')){$('submit').disabled=!ack.checked||Boolean(d?.camera_test_skip);$('submit').classList.toggle('awaiting-consent',!ack.checked);}if($('withdraw')&&d?.risk?.level==='Cao')$('withdraw').disabled=!ack.checked;};
  if($('documents')){

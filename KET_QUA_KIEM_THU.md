@@ -1,5 +1,10 @@
 # Kiểm thử ChủVí
 
+## QR mở trang thanh toán Sandbox — 06/12/2026
+
+- QR chỉ tạo sau khi bắt đầu thanh toán. Mở form bằng mã QR (trình duyệt độc lập) không đổi trạng thái; xác nhận trên form chuyển hồ sơ sang Hoàn tất và khách tự nhận kết quả. Hủy hoặc hết hạn giữ trạng thái Chờ thanh toán.
+- 3 kiểm thử API liên quan và `tools/check_payment_ui.py` đạt với mã QR được giải mã, form tài khoản thử nghiệm, phiên điện thoại 390px độc lập, không dùng thông tin đăng nhập khách hàng ở form. Chưa thực hiện giao dịch tiền thật.
+
 ## Sắp xếp và lọc ngày cập nhật hồ sơ nhân viên — 06/12/2026
 
 - Danh sách nhân viên và CSV sắp xếp mới nhất trước, không phụ thuộc mức cảnh báo. Bộ lọc từ ngày/đến ngày dùng ngày theo UTC+7, bao gồm trọn ngày kết thúc và có thể kết hợp với tìm kiếm, trạng thái, cảnh báo.

@@ -79,7 +79,9 @@ def main():
             customer.locator('#demo-failed').click()
             expect(customer.locator('#detail')).to_contain_text('Chờ thanh toán')
             customer.locator('#pay-approved').click()
-            customer.locator('#demo-success').click()
+            with customer.expect_popup() as checkout:
+                customer.locator('#open-payment-form').click()
+            checkout.value.get_by_role('button',name='Xác nhận thanh toán').click()
             expect(customer.locator('#detail')).to_contain_text('Hoàn tất hồ sơ')
             staff.locator('#refresh-profile').click()
             expect(staff.locator('#detail')).to_contain_text('Hoàn tất hồ sơ')

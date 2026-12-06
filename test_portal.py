@@ -324,10 +324,18 @@ class TestPortal(unittest.TestCase):
         retry=self.a.post(endpoint,json=body).json()
         self.assertNotEqual(retry['payment']['txn_ref'],txn)
         outcome={'txn_ref':retry['payment']['txn_ref'],'outcome':'success'}
-        completed=self.a.post(endpoint+'/result',json=outcome)
-        self.assertEqual(completed.status_code,200,completed.text)
-        self.assertEqual(completed.json()['status'],'completed')
-        self.assertEqual(self.a.post(endpoint+'/result',json=outcome).json()['status'],'completed')
+        self.assertEqual(self.a.post(endpoint+'/result',json=outcome).status_code,409)
+        from sandbox_checkout import create_checkout_app
+        from urllib.parse import urlparse
+        mobile=TestClient(create_checkout_app(self.store));self.addCleanup(mobile.close)
+        path=urlparse(self.a.get(endpoint+'/open',follow_redirects=False).headers['location']).path
+        form=mobile.get(path)
+        self.assertIn('Xác nhận thanh toán',form.text)
+        self.assertEqual(self.store.get(pid,actor)['status'],'approved')
+        completed=mobile.post(path)
+        self.assertIn('Thanh toán thành công',completed.text)
+        self.assertEqual(self.store.get(pid,actor)['status'],'completed')
+        self.assertIn('Thanh toán thành công',mobile.post(path).text)
         self.assertEqual(self.staff.get('/api/profiles/'+pid).json()['status'],'completed')
 
     def test_demo_expired_result_returns_latest_status_and_retry(self):
@@ -336,16 +344,21 @@ class TestPortal(unittest.TestCase):
         endpoint=f'/api/profiles/{pid}/payment/demo'
         body={'revision':rev,'agreed':True}
         started=self.a.post(endpoint,json=body).json()['payment']
+        from urllib.parse import urlparse
+        from sandbox_checkout import create_checkout_app
+        mobile=TestClient(create_checkout_app(self.store));self.addCleanup(mobile.close)
+        path=urlparse(self.a.get(endpoint+'/open',follow_redirects=False).headers['location']).path
         with self.store.connection() as c:
             c.execute('UPDATE payments SET expires_at=? WHERE txn_ref=?',(time.time()-1,started['txn_ref']))
-        result=self.a.post(endpoint+'/result',json={'txn_ref':started['txn_ref'],'outcome':'success'})
-        self.assertEqual(result.status_code,200,result.text)
-        self.assertEqual(result.json()['status'],'approved')
-        self.assertEqual(result.json()['payment']['status'],'expired')
+        result=mobile.post(path)
+        self.assertIn('hết hạn',result.text)
+        self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'approved')
+        self.assertEqual(self.a.get('/api/profiles/'+pid).json()['payment']['status'],'expired')
         latest=self.a.post(endpoint,json=body).json()['payment']
         self.assertNotEqual(latest['txn_ref'],started['txn_ref'])
-        paid=self.a.post(endpoint+'/result',json={'txn_ref':latest['txn_ref'],'outcome':'success'})
-        self.assertEqual(paid.json()['status'],'completed')
+        path=urlparse(self.a.get(endpoint+'/open',follow_redirects=False).headers['location']).path
+        self.assertIn('Thanh toán thành công',mobile.post(path).text)
+        self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'completed')
 
     def test_demo_qr_is_non_transfer_and_owner_only(self):
         import cv2
@@ -354,15 +367,19 @@ class TestPortal(unittest.TestCase):
         endpoint=f'/api/profiles/{pid}/payment/demo/qr'
         self.assertEqual(self.b.get(endpoint).status_code,404)
         self.assertEqual(self.staff.get(endpoint).status_code,403)
+        self.assertEqual(self.a.get(endpoint).status_code,409)
+        revision=self.store.get(pid,self.actor(self.a))['revision']
+        self.a.post(f'/api/profiles/{pid}/payment/demo',json={'revision':revision,'agreed':True})
         qr=self.a.get(endpoint)
         self.assertEqual(qr.status_code,200)
         self.assertEqual(qr.headers['content-type'],'image/png')
         self.assertEqual(qr.headers['cache-control'],'no-store')
         pixels=cv2.imdecode(np.frombuffer(qr.content,dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
         payload,_,_=cv2.QRCodeDetector().detectAndDecode(pixels)
-        self.assertIn('NOT A BANK TRANSFER',payload)
-        self.assertIn('10000 VND',payload)
-        self.assertIn('CV-'+pid[:8].upper(),payload)
+        self.assertTrue(payload.startswith('http://testserver/checkout/'))
+        self.assertEqual(payload,self.a.get(f'/api/profiles/{pid}/payment/demo/open',follow_redirects=False).headers['location'])
+        self.assertIn('ChủVí Bank',self.b.get(payload).text)
+        self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'approved')
 
     def test_pending_payment_is_removed_with_profile(self):
         pid=self.approved_for_payment()

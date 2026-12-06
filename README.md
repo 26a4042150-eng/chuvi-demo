@@ -68,7 +68,8 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 ### Thanh toán sau khi nhân viên duyệt (mô phỏng / VNPay Sandbox)
 - Khách hoàn thành 5 bước eKYC, xác nhận cảnh báo rồi bấm **Gửi hồ sơ**, không thanh toán ở bước này.
 - Nhân viên tiếp nhận, thẩm định và duyệt hồ sơ. Chỉ khi được duyệt, hồ sơ chuyển sang **Chờ thanh toán** và khách nhận thông báo.
-- Khách mở chi tiết hồ sơ đã duyệt và bấm **Thanh toán 10.000 VNĐ**. Khi chưa cấu hình VNPay, giao diện hiển thị tên ngân hàng thử nghiệm **ChủVí Bank**, số tiền và QR Sandbox không chứa dữ liệu chuyển khoản. Khách có thể xác nhận hoặc hủy giao dịch; không sử dụng tiền thật.
+- Khách mở chi tiết hồ sơ đã duyệt và bấm **Thanh toán 10.000 VNĐ**. Khi chưa cấu hình VNPay, giao diện hiển thị **ChủVí Bank** và chỉ tạo QR sau khi bắt đầu giao dịch. QR mở form Sandbox riêng có thông tin tài khoản thử nghiệm, số tiền và nút xác nhận. Chỉ mở form không đổi trạng thái; xác nhận trên form thì hồ sơ tự cập nhật. Không sử dụng tiền thật.
+- Khi chạy bằng `portal.py`, nếu phát hiện địa chỉ IPv4 mạng riêng, trang checkout được phục vụ trên địa chỉ đó ở cổng kế tiếp (mặc định 7862). Điện thoại cần cùng Wi-Fi và kết nối LAN đến máy tính. Chỉ trang thanh toán với mã giao dịch ngẫu nhiên được mở qua LAN, portal hồ sơ vẫn chạy localhost. Nếu không có LAN, dùng nút **Mở trang thanh toán** trên cùng máy.
 - Sao chép `.env.example` thành `.env` và điền `VNPAY_TMN_CODE` cùng `VNPAY_HASH_SECRET` do môi trường VNPay Sandbox cấp.
 - Đặt `CHUVI_PUBLIC_BASE_URL` là địa chỉ công khai có thể truy cập lại VNPay (không dùng HTTP công khai khi triển khai thực; dùng HTTPS).
 - Khi có cấu hình VNPay Sandbox, cửa sổ thanh toán VNPay mở riêng; chế độ mô phỏng nội bộ bị tắt.

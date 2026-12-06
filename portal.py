@@ -18,6 +18,7 @@ import workflow as flow
 import risk_rules
 import staff_reports
 import vnpay
+import sandbox_checkout
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('CHUVI_DATA_DIR',str(ROOT/'private_data'))).resolve()
@@ -134,6 +135,8 @@ def create_app(data_dir=None):
     app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
     app.state.store=store
     app.state.payment_config=payment_config
+    app.state.checkout_base_url=None
+    app.include_router(sandbox_checkout.checkout_router(store,lambda: not payment_config['enabled']))
     app.state.ice_servers=json.loads(os.environ.get('CHUVI_ICE_SERVERS','[{"urls":"stun:stun.l.google.com:19302"}]'))
     engine_lock=threading.RLock()
     def warmup_identity():
@@ -162,14 +165,16 @@ def create_app(data_dir=None):
         if request.method not in ('GET','HEAD','OPTIONS'):
             origin=request.headers.get('origin')
             expected=str(request.base_url).rstrip('/')
-            if (origin and origin!=expected) or request.headers.get('sec-fetch-site')=='cross-site':
+            checkout_form=request.url.path.startswith('/checkout/') and origin=='null'
+            if (origin and origin!=expected and not checkout_form) or request.headers.get('sec-fetch-site')=='cross-site':
                 return JSONResponse({'error':'Yêu cầu không cùng nguồn.'},status_code=403)
         response=await call_next(request)
         response.headers['Cache-Control']='no-store'
         response.headers['X-Content-Type-Options']='nosniff'
         response.headers['Referrer-Policy']='no-referrer'
         response.headers['X-Frame-Options']='DENY'
-        response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'"
+        if 'Content-Security-Policy' not in response.headers:
+            response.headers['Content-Security-Policy']="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'"
         return response
 
     def user(request):
@@ -344,22 +349,28 @@ def create_app(data_dir=None):
         store.create_payment(pid,actor,body.revision,body.agreed,'demo')
         return profile_detail(pid,actor)
 
-    @app.get('/api/profiles/{pid}/payment/demo/qr')
-    def demo_payment_qr(pid:str,request:Request):
+    def demo_checkout_url(pid,request):
         actor=user(request)
         if payment_config['enabled']:
             raise CaseError('Mã QR do VNPay Sandbox cung cấp.',409)
-        profile=store.detail(pid,actor)
-        if actor['role']!='customer' or profile['status']!='approved':
-            raise CaseError('Mã QR chỉ dành cho chủ hồ sơ đã duyệt.',403)
+        token=store.demo_checkout_token(pid,actor)
+        if not token:
+            raise CaseError('Hãy bắt đầu giao dịch hoặc tạo mã QR mới.',409)
+        base=app.state.checkout_base_url or str(request.base_url).rstrip('/')
+        return base+'/checkout/'+token
+
+    @app.get('/api/profiles/{pid}/payment/demo/open')
+    def open_demo_checkout(pid:str,request:Request):
+        return RedirectResponse(demo_checkout_url(pid,request))
+
+    @app.get('/api/profiles/{pid}/payment/demo/qr')
+    def demo_payment_qr(pid:str,request:Request):
         import io
         import qrcode
-        payment=profile.get('payment') or {}
-        ref=payment.get('txn_ref') if payment.get('provider')=='demo' and payment.get('status')=='pending' else 'CV-'+pid[:8].upper()
-        # This is intentionally NOT an EMV/VietQR transfer payload.
-        payload=f'CHUVI SANDBOX - NOT A BANK TRANSFER\nREFERENCE={ref}\nAMOUNT=10000 VND'
+        # The QR opens only the Sandbox checkout page, never a real transfer.
+        payload=demo_checkout_url(pid,request)
         output=io.BytesIO()
-        qrcode.make(payload,box_size=8,border=4).save(output,format='PNG')
+        qrcode.make(payload,error_correction=qrcode.constants.ERROR_CORRECT_L,box_size=10,border=4).save(output,format='PNG')
         return Response(output.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
 
     @app.post('/api/profiles/{pid}/payment/demo/result')
@@ -367,6 +378,8 @@ def create_app(data_dir=None):
         actor=user(request)
         if payment_config['enabled']:
             raise CaseError('Hãy sử dụng VNPay Sandbox.',409)
+        if body.outcome!='failed':
+            raise CaseError('Vui lòng xác nhận giao dịch trên trang thanh toán mở từ mã QR.',409)
         store.update_payment(pid,body.txn_ref,body.outcome,provider='demo',actor=actor)
         return profile_detail(pid,actor)
 
@@ -683,6 +696,23 @@ def main():
         threading.Thread(target=open_when_ready,daemon=True).start()
     print(f'Mở ChủVí tại http://127.0.0.1:{args.port}',flush=True)
     app=create_app()
+    if not app.state.payment_config['enabled']:
+        # A dedicated, token-only checkout listener allows a phone on the same
+        # private network to scan the QR without exposing the main portal.
+        lan=sandbox_checkout.lan_address()
+        checkout_port=args.port+1 if args.port<65535 else args.port-1
+        if lan!='127.0.0.1':
+            checkout_app=sandbox_checkout.create_checkout_app(app.state.store)
+            checkout_server=uvicorn.Server(uvicorn.Config(checkout_app,host=lan,port=checkout_port,access_log=False,log_level='warning'))
+            threading.Thread(target=checkout_server.run,name='sandbox-checkout',daemon=True).start()
+            for _ in range(40):
+                if checkout_server.started:break
+                time.sleep(.05)
+            if checkout_server.started:
+                app.state.checkout_base_url=f'http://{lan}:{checkout_port}'
+                print('Sandbox checkout: '+app.state.checkout_base_url,flush=True)
+            else:
+                print('Sandbox checkout: LAN unavailable; using localhost.',flush=True)
     threading.Thread(target=app.state.warmup_identity,name='identity-warmup',daemon=True).start()
     uvicorn.run(app,host='127.0.0.1',port=args.port)
 
