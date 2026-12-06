@@ -1,5 +1,7 @@
 .venv/
+.venv312/
 venv/
+portal_web/oracleJdk-27/
 .models/
 __pycache__/
 *.py[cod]

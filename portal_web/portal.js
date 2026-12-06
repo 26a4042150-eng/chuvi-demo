@@ -2,7 +2,7 @@
 let me=null, current=null, statuses={}, stream=null, portraitBlob=null, navigationId=0, createPending=false;
 let questionnaire=null;
 let selectingProfiles=false, profileRows=[], selectedProfiles=new Map(), deletingProfiles=false, refreshSequence=0;
-let leavePromise=null, confirmPromise=null, writesPending=0, capturePending=false;
+let leavePromise=null, confirmPromise=null, writesPending=0, capturePending=false, paymentWatch=null, paymentPopup=null;
 const REMEMBER_USER_KEY='chuvi_remember_username';
 const EYE_OPEN_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_CLOSED_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M9.9 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18.2 18.2 0 0 1-3.2 4.2M6.6 6.6A17.7 17.7 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 4.4-.9"/></svg>';
@@ -35,6 +35,7 @@ function openConfirmDialog({badge='XÁC NHẬN',title='',description='',details=
  });
  return confirmPromise;
 }
+let messageTimer=null,messageSequence=0;
 const previewURLs=new Map();let validationSequence=0;
 function releasePreviews(){for(const url of previewURLs.values())URL.revokeObjectURL(url);previewURLs.clear();}
 const isDraft=()=>me?.role==='customer'&&current?.status==='draft'&&current.version===0;
@@ -65,7 +66,54 @@ async function confirmLeaveDraft(){
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=t=>new Date(t*1000).toLocaleString('vi-VN');
-const say=text=>{$('message').textContent=text;};
+function say(text,kind='warning',duration=0){
+ const message=$('message'),sequence=++messageSequence;
+ if(messageTimer)clearTimeout(messageTimer);
+ message.textContent=text;message.dataset.kind=text?kind:'';
+ if(text&&duration)messageTimer=setTimeout(()=>{if(sequence===messageSequence){message.textContent='';message.dataset.kind='';}},duration);
+}
+function paymentReceipt(payment,profile){
+ const amount=new Intl.NumberFormat('vi-VN').format(payment.amount)+' VNĐ';
+ if(payment.status==='success'){
+  const raw=payment.pay_date||'',parts=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(raw);
+  const paidAt=parts?new Date(+parts[1],+parts[2]-1,+parts[3],+parts[4],+parts[5],+parts[6]).toLocaleString('vi-VN'):'';
+  const next=['draft','needs_info'].includes(profile?.status)?'Hãy kiểm tra và xác nhận lại hồ sơ để gửi.':'Hồ sơ đã được gửi.';
+  return {text:`Thanh toán thành công: ${amount}${paidAt?' · '+paidAt:''}. ${next}`,kind:'success'};
+ }
+ if(payment.status==='failed')return {text:'Thanh toán chưa thành công. Hồ sơ vẫn là nháp; bạn có thể thử lại.',kind:'error'};
+ return {text:'Hết thời hạn thanh toán. Hồ sơ vẫn được giữ ở bản nháp; bạn có thể thử lại.',kind:'warning'};
+}
+function stopPaymentWatch(){
+ if(paymentWatch?.timer)clearTimeout(paymentWatch.timer);
+ paymentWatch=null;
+}
+function watchPayment(pid,txnRef,expiresAt,popup){
+ stopPaymentWatch();
+ const watch={pid,txnRef,expiresAt,timer:null};
+ paymentWatch=watch;
+ const poll=async()=>{
+  if(paymentWatch!==watch||!me)return;
+  try{
+   const profile=await api(`/api/profiles/${pid}`);
+   if(paymentWatch!==watch)return;
+   const payment=profile.payment;
+   if(payment?.txn_ref===txnRef&&['success','failed','expired'].includes(payment.status)){
+    if(current?.id===pid){current=profile;render();}
+    if(popup&&!popup.closed)popup.close();
+    paymentPopup=null;stopPaymentWatch();await refresh();
+    const notice=paymentReceipt(payment,profile);say(notice.text,notice.kind,10000);return;
+   }
+  }catch(e){say(e.message);}
+  if(Date.now()>=expiresAt*1000+10000){
+   if(popup&&!popup.closed)popup.close();
+   paymentPopup=null;stopPaymentWatch();
+   say('Chưa nhận được kết quả thanh toán. Hồ sơ vẫn là nháp; hãy tải lại trang để kiểm tra.');
+   return;
+  }
+  watch.timer=setTimeout(poll,2000);
+ };
+ poll();
+}
 function clearFieldError(field){
  if(field.type==='radio'){const group=field.closest('.risk-question');if(group){group.classList.remove('field-invalid');group.querySelector('.field-error')?.remove();group.querySelectorAll('input').forEach(f=>{f.removeAttribute('aria-invalid');f.setAttribute('aria-describedby',group.dataset.hint);});return;}}
  const id=field.dataset.errorId;if(id){$(id)?.remove();field.setAttribute('aria-describedby',(field.getAttribute('aria-describedby')||'').split(' ').filter(x=>x!==id).join(' '));delete field.dataset.errorId;}
@@ -96,7 +144,7 @@ async function api(path,body,method){
  return data;
 }
 function stopCamera(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;portraitBlob=null;}
-function showAuth(){resetStaffWorkspace();resetCalls();resetChats();releasePreviews();profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
+function showAuth(){resetStaffWorkspace();resetCalls();resetChats();releasePreviews();stopPaymentWatch();if(paymentPopup&&!paymentPopup.closed)paymentPopup.close();paymentPopup=null;profileRows=[];resetSelection();navigationId++;stopCamera();$('auth').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('identity').textContent='Hỗ trợ đăng ký và xem xét hồ sơ';current=null;$('detail').hidden=true;$('detail').replaceChildren();$('profiles').replaceChildren();$('notifications').replaceChildren();document.title='ChủVí · Hồ sơ của bạn';}
 async function boot(forceList=false){
  try{me=await api('/api/me');}catch(e){showAuth();return;}
  $('auth').hidden=true;$('workspace').hidden=false;$('logout').hidden=false;$('identity').textContent=identityLabel(me);$('role-label').textContent=me.role==='staff'?'PHÂN HỆ NGÂN HÀNG':'PHÂN HỆ KHÁCH HÀNG';$('page-title').textContent=me.role==='staff'?'Tiếp nhận và xử lý':'Hồ sơ của tôi';$('list-title').textContent=me.role==='staff'?'Hàng đợi và hồ sơ được giao':'Danh sách hồ sơ';$('new-profile').hidden=me.role!=='customer';$('back-to-list').textContent=me.role==='staff'?'← Danh sách hồ sơ':'← Hồ sơ của tôi';
@@ -312,7 +360,17 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  <button id="continue-risk" class="primary" ${d.identity_result?.status==='passed'?'':'disabled'}>Tiếp tục</button>`;
  if(step===4)html+=safetyNotice(d)+(d.safety_notice_read?riskForm(d):'');
  if(step===5&&!d.safety_notice_read)html+='<p class="notice warning">Vui lòng quay lại phần Cảnh báo để đọc và xác nhận các lưu ý an toàn trước khi gửi hồ sơ.</p>';
- if(step===5)html+=`<h3>Kiểm tra hồ sơ</h3>${documentFacts(d.fields)}${analysisBox(d.analysis)}${riskBox(d.risk)}${essayBox(d.assessment)}${d.questionnaire_outdated?'<p class="notice warning">Hồ sơ đang dùng bộ câu hỏi cũ. Quay lại bước Cảnh báo và trả lời bộ 7 câu hỏi hiện tại trước khi nộp.</p>':`<label><input type="checkbox" id="ack">${esc(d.risk?.acknowledgement_text)}</label><button id="submit" class="primary awaiting-consent" disabled>${d.risk?.level==='Cao'?'Vẫn nộp hồ sơ để ngân hàng tư vấn và thẩm định':'Gửi hồ sơ'}</button>`}`;
+ if(step===5){
+  const paid=p.payment?.status==='success';
+  const paymentRequired=p.payment_required===true;
+  html+=`<h3>Kiểm tra hồ sơ</h3>${documentFacts(d.fields)}${analysisBox(d.analysis)}${riskBox(d.risk)}${essayBox(d.assessment)}${d.questionnaire_outdated?'<p class="notice warning">Hồ sơ đang dùng bộ câu hỏi cũ. Quay lại bước Cảnh báo và trả lời bộ 7 câu hỏi hiện tại trước khi nộp.</p>':`<label><input type="checkbox" id="ack">${esc(d.risk?.acknowledgement_text)}</label>`}`;
+  if(!d.questionnaire_outdated){
+   if(paymentRequired&&!paid)html+='<p class="notice">Phí dịch vụ mô phỏng VNPay Sandbox: <strong>10.000 VNĐ</strong>. Không sử dụng tiền thật.</p>';
+   const retryPayment=['failed','expired'].includes(p.payment?.status);
+   const submitLabel=paymentRequired&&!paid?(retryPayment?'Thử thanh toán lại và gửi hồ sơ':'Gửi hồ sơ và thanh toán'):(d.risk?.level==='Cao'?'Vẫn nộp hồ sơ để ngân hàng tư vấn và thẩm định':'Gửi hồ sơ');
+   html+=`<button id="submit" class="primary awaiting-consent" disabled>${submitLabel}</button>`;
+  }
+ }
  if(step>0)html+=`<div class="actions"><button id="back">Quay lại</button></div>`;
  }
  if(me.role==='staff'){if(p.status==='submitted')html+='<button id="receive" class="primary">Tiếp nhận bản bổ sung</button>';if(p.status==='in_review')html+='<section class="staff-decision"><h3>Xử lý hồ sơ</h3><label>Phản hồi cho khách hàng<textarea id="staff-note" maxlength="2000" rows="4" required placeholder="Nhập kết quả, lý do hoặc thông tin cần bổ sung."></textarea></label><div class="actions"><button id="approve-case" class="primary">Duyệt hồ sơ</button><button id="request-info">Yêu cầu bổ sung</button><button id="reject-case" class="danger">Từ chối</button><button id="close-case">Kết thúc tư vấn</button></div></section>';}
@@ -338,7 +396,23 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
   $('agree').onchange=updateConsent;updateConsent();
  }
  bind('review',()=>{if(!requireAgreement($('agree'),'Vui lòng xác nhận thông tin trên giấy tờ.'))return;return act('review',{agreed:true});});
- bind('submit',()=>{if(!requireAgreement($('ack'),'Vui lòng xác nhận đã đọc nội dung cảnh báo.'))return;return act('submit',{agreed:true});});
+ bind('submit',async()=>{
+  if(!requireAgreement($('ack'),'Vui lòng xác nhận đã đọc nội dung cảnh báo.'))return;
+  if(p.payment_required===true&&p.payment?.status!=='success'){
+   if(paymentWatch||paymentPopup){say('Giao dịch thanh toán đang chờ kết quả. Hãy hoàn tất hoặc đợi giao dịch hết hạn trước khi thử lại.');return;}
+   const popup=window.open('about:blank','chuvi-vnpay-payment','popup,width=900,height=760');
+   if(!popup){say('Trình duyệt đã chặn cửa sổ thanh toán. Hãy cho phép cửa sổ bật lên rồi thử lại.');return;}
+   paymentPopup=popup;
+   try{
+    const result=await api(`/api/profiles/${p.id}/payment/vnpay`,{revision:p.revision,agreed:true});
+    popup.location.replace(result.redirect_url);
+    say('Đã mở VNPay trong cửa sổ riêng. Hoàn tất thanh toán trong 15 phút; hồ sơ vẫn là nháp cho đến khi thanh toán thành công.');
+    watchPayment(p.id,result.payment.txn_ref,result.payment.expires_at,popup);
+   }catch(e){popup.close();paymentPopup=null;throw e;}
+   return;
+  }
+  return act('submit',{agreed:true});
+ });
  bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>staffDecision('request_info'));bind('approve-case',()=>staffDecision('approve'));bind('reject-case',()=>staffDecision('reject'));bind('close-case',()=>staffDecision('close'));bind('withdraw',async()=>{const code='CV-'+p.id.slice(0,8).toUpperCase();if(await openConfirmDialog({badge:'XÁC NHẬN RÚT HỒ SƠ',title:`Bạn muốn rút hồ sơ ${code}?`,description:'Hồ sơ sẽ dừng xử lý và chuyển sang trạng thái Đã rút. Lịch sử xử lý và thông tin đã gửi vẫn được lưu để đối chiếu.',details:[['Mã hồ sơ',code],['Trạng thái hiện tại',statuses[p.status]||p.status]],confirmLabel:'Xác nhận rút hồ sơ',cancelLabel:'Giữ hồ sơ',tone:'danger'}))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
  const ack=$('ack')||$('withdraw-ack');if(ack)ack.onchange=()=>{if($('submit')){$('submit').disabled=!ack.checked||Boolean(d?.camera_test_skip);$('submit').classList.toggle('awaiting-consent',!ack.checked);}if($('withdraw')&&d?.risk?.level==='Cao')$('withdraw').disabled=!ack.checked;};
  if($('documents')){
