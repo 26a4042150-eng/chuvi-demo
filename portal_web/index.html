@@ -13,6 +13,8 @@
    <div class="staff-filter-grid"><label>Tìm kiếm<input id="staff-search" type="search" maxlength="120" placeholder="Mã hồ sơ hoặc tên khách hàng"></label>
    <label>Trạng thái<select id="staff-status"><option value="">Tất cả trạng thái</option></select></label>
    <label>Cảnh báo<select id="staff-risk"><option value="">Tất cả mức độ</option><option>Cao</option><option>Trung bình</option><option>Thấp</option><option>Chưa đánh giá</option></select></label></div>
+   <div class="staff-date-grid"><label>Cập nhật từ ngày<input id="staff-date-from" type="date" min="1900-01-01" max="9999-12-31"></label><label>Đến ngày<input id="staff-date-to" type="date" min="1900-01-01" max="9999-12-31"></label><p class="muted staff-date-hint">Theo giờ Việt Nam (UTC+7) · Mới nhất trước</p></div>
+   <p id="staff-date-error" class="field-error" role="status" hidden></p>
    <div class="staff-filter-footer"><span id="staff-results" class="muted" aria-live="polite"></span><button id="staff-clear-filters">Xóa bộ lọc</button><button id="staff-export" title="Xuất các hồ sơ theo bộ lọc hiện tại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5"/></svg>Xuất CSV</button></div>
   </section>
   <div class="layout"><section class="card"><div class="list-heading"><h2 id="list-title">Danh sách hồ sơ</h2><div class="list-controls"><span id="selected-count" class="muted" aria-live="polite" hidden></span><button id="delete-selected" class="danger" hidden>Xóa</button><button id="select-profiles" aria-pressed="false" hidden>Chọn</button></div></div><div id="profiles"></div></section><aside class="card"><h2>Thông báo</h2><ul id="notifications" aria-label="Danh sách thông báo"></ul></aside></div>

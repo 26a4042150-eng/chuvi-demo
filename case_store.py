@@ -291,7 +291,7 @@ class CaseStore:
                 # Unassigned queue intentionally contains no identity or case answers.
                 rows=c.execute('''SELECT id,status,revision,version,updated,assigned_id,state_json,
                     (SELECT snapshot FROM versions WHERE profile_id=profiles.id AND version=profiles.version) AS latest_snapshot FROM profiles
-                    WHERE assigned_id=? OR (status='submitted' AND assigned_id IS NULL) ORDER BY updated DESC''',(user['id'],)).fetchall()
+                    WHERE assigned_id=? OR (status='submitted' AND assigned_id IS NULL) ORDER BY updated DESC,id DESC''',(user['id'],)).fetchall()
         results=[]
         for r in rows:
             item=dict(r)
@@ -305,8 +305,6 @@ class CaseStore:
                     if snapshot:
                         item['customer_name']=json.loads(snapshot).get('identity',{}).get('name') or ''
             results.append(item)
-        if user['role']=='staff':
-            results.sort(key=lambda r: ({'Cao':0,'Trung bình':1,'Thấp':2}.get(r['risk_level'],3),-r['updated']))
         return results
 
     def _submission_snapshot(self,c,pid,user,revision,ack,acknowledged=None):

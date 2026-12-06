@@ -614,13 +614,13 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(result['acknowledgement']['action'],'withdraw')
         self.assertEqual(result['acknowledgement']['level'],'Cao')
 
-    def test_staff_queue_prioritizes_high_risk(self):
+    def test_staff_queue_sorts_newest_first_regardless_of_risk(self):
         high=self.complete()
         self.cmd(self.a,high,'risk',answers=['Không']*3+['Có']+['Không']*3)
         self.cmd(self.a,high,'submit',agreed=True)
         low=self.submitted()
         queue=self.staff.get('/api/profiles').json()['profiles']
-        self.assertEqual([r['id'] for r in queue],[high,low])
+        self.assertEqual([r['id'] for r in queue],[low,high])
 
     def test_new_profile_visible_only_after_explicit_save_or_submit(self):
         pid=self.new()

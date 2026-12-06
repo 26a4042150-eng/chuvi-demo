@@ -236,8 +236,9 @@ def create_app(data_dir=None):
 
     @app.get('/api/staff/report.csv')
     def staff_csv(request:Request,q:str=Query(default='',max_length=120),
-                  status:str='',risk:str=''):
-        content=staff_reports.csv_report(store,user(request),q,status,risk)
+                  status:str='',risk:str='',date_from:str=Query(default='',max_length=10),
+                  date_to:str=Query(default='',max_length=10)):
+        content=staff_reports.csv_report(store,user(request),q,status,risk,date_from,date_to)
         return Response(content,media_type='text/csv; charset=utf-8',headers={
             'Content-Disposition':'attachment; filename="chuvi-ho-so.csv"',
             'Cache-Control':'no-store'})

@@ -7,7 +7,7 @@ Bản minh họa Python có hai phân hệ khách hàng/nhân viên; không phê
 Theo lựa chọn của Tín, lấy các mục **1, 2, 3, 5, 11** từ phạm vi đánh giá nhánh `vanh` tại `d91cbed`/`ef1a413`. Chức năng Gradio được chuyển sang portal FastAPI và SQLite hiện tại, không hợp nhất toàn bộ nhánh.
 
 - Đăng nhập nhân viên để xem dashboard theo trạng thái/mức cảnh báo, hàng đợi và hồ sơ được giao. Không bao gồm nháp riêng của khách hàng hoặc hồ sơ giao cho nhân viên khác.
-- Tìm theo mã hồ sơ hoặc tên khách hàng đã tiếp nhận (hỗ trợ không dấu), lọc trạng thái và mức cảnh báo. Nhận hồ sơ để xem chi tiết; giữ chat và cuộc gọi hiện có.
+- Tìm theo mã hồ sơ hoặc tên khách hàng đã tiếp nhận (hỗ trợ không dấu), lọc trạng thái, mức cảnh báo và khoảng ngày cập nhật theo UTC+7. Danh sách và CSV sắp xếp hồ sơ cập nhật mới nhất trước. Nhận hồ sơ để xem chi tiết; giữ chat và cuộc gọi hiện có.
 - Khi đang xem xét, nhập phản hồi rồi chọn **Yêu cầu bổ sung**, **Duyệt hồ sơ**, **Từ chối hồ sơ** hoặc **Kết thúc tư vấn**. Duyệt/từ chối có xác nhận, lưu lịch sử đúng tài khoản nhân viên và thông báo cho khách. Đây không phải phê duyệt mở tài khoản ngân hàng.
 - **Xuất CSV theo bộ lọc** tải các hồ sơ trong phạm vi được xem, có UTF-8 BOM để đọc tiếng Việt trong Excel. Không xuất ảnh, số định danh hoặc nội dung trò chuyện. Hồ sơ chưa tiếp nhận không lộ tên khách hàng.
 - Mục 11: điểm so khớp gốc phải **trên 70%**, giao diện hiển thị trực tiếp điểm gốc. Đúng ngưỡng vẫn không đạt. Đây là thay đổi quy tắc bản thực hành theo lựa chọn của Tín, không phải huấn luyện lại hoặc kiểm chứng độ chính xác mô hình. Kết quả đã lưu không tự tính lại; cần so khớp lại để áp dụng cho kết quả cũ. Vẫn hiển thị kết quả và đợi khách bấm **Tiếp tục**.
@@ -60,7 +60,7 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 - `GET /api/questionnaire` cung cấp nội dung, mã câu, nhóm, trọng số, tự luận và nhắc bảo mật. Khi gửi hành động `risk`, truyền `questionnaire_version`, mảng `answers` đúng thứ tự catalog và `essays` dạng `{ "T2": "..." }`. Máy chủ tự tính toàn bộ điểm/mức; từ chối thiếu câu, phiên bản sai, tự luận quá dài hoặc không đúng hoàn cảnh.
 - T1 hiện khi cả 7 câu Không; T2 khi H1.1/H1.2 Có; T3 khi H2.1/H2.2 Có; T4 khi H3.1/H3.2/H3.3 Có. Nhiều hoàn cảnh hiện đồng thời T2–T4 và ẩn T1. Khi một ô bị ẩn, nội dung cũ của ô đó được bỏ.
 - Mỗi mức có giải thích và câu xác nhận riêng. Nút nộp bị khóa đến khi tích xác nhận. Mức Cao có thêm lựa chọn hủy yêu cầu; hủy cũng lưu xác nhận. Không tự mở tài khoản hoặc tự kết luận gian lận.
-- Bản nộp lưu phiên bản câu hỏi, từng câu trả lời/điểm, các mô tả tự luận, thời điểm/người xác nhận và nguyên văn nội dung đã xác nhận. Nhân viên được giao xem được thông tin này. Hàng đợi chỉ lộ mức cảnh báo cùng metadata hồ sơ, ưu tiên Cao rồi Trung bình rồi Thấp.
+- Bản nộp lưu phiên bản câu hỏi, từng câu trả lời/điểm, các mô tả tự luận, thời điểm/người xác nhận và nguyên văn nội dung đã xác nhận. Nhân viên được giao xem được thông tin này. Hàng đợi chỉ lộ mức cảnh báo cùng metadata hồ sơ, sắp xếp theo thời gian cập nhật mới nhất; có bộ lọc mức cảnh báo riêng.
 - Nháp cũ 5 câu phải làm lại bước Cảnh báo trước khi nộp; các bản đã nộp cũ vẫn được giữ. Báo cáo kiểm tra JSON tải về không chứa tự luận; tự luận chỉ có trong chi tiết hồ sơ có phân quyền.
 - Đã có chat, gọi thoại/video và dashboard trong portal. Thanh toán VNPay Sandbox đã tích hợp; kiểm tra mã băm toàn vẹn hồ sơ vẫn để riêng.
 

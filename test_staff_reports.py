@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import unittest
+from datetime import datetime, timezone, timedelta
 import test_portal as fixtures
 
 
@@ -43,6 +44,27 @@ class TestStaffReports(unittest.TestCase):
         report=f.staff.get('/api/staff/report.csv')
         records=list(csv.reader(io.StringIO(report.content.decode('utf-8-sig'))))
         self.assertEqual(records[1][1],"' =1+1, Nguyễn Văn Mẫu")
+
+    def test_date_range_inclusive_vietnam_days_and_newest_first(self):
+        f=self.f
+        old,first,last,next_day=[f.submitted() for _ in range(4)]
+        tz=timezone(timedelta(hours=7))
+        midnight=datetime(2026,12,6,tzinfo=tz).timestamp()
+        with f.store.connection() as c:
+            for pid,stamp in [(old,midnight-1),(first,midnight),(last,midnight+86399),(next_day,midnight+86400)]:
+                c.execute('UPDATE profiles SET updated=? WHERE id=?',(stamp,pid))
+        rows=f.staff.get('/api/profiles').json()['profiles']
+        self.assertEqual([r['id'] for r in rows],[next_day,last,first,old])
+        def report(**params):
+            result=f.staff.get('/api/staff/report.csv',params=params)
+            self.assertEqual(result.status_code,200,result.text)
+            return [r[0] for r in list(csv.reader(io.StringIO(result.content.decode('utf-8-sig'))))[1:]]
+        codes=lambda ids:['CV-'+pid.upper() for pid in ids]
+        self.assertEqual(report(date_from='2026-12-06',date_to='2026-12-06',risk='Thấp',status='submitted'),codes([last,first]))
+        self.assertEqual(report(date_from='2026-12-06'),codes([next_day,last,first]))
+        self.assertEqual(report(date_to='2026-12-06'),codes([last,first,old]))
+        for params in ({'date_from':'2026-12-07','date_to':'2026-12-06'},{'date_from':'2026-02-30'}):
+            self.assertEqual(f.staff.get('/api/staff/report.csv',params=params).status_code,400)
 
     def test_decisions_require_assignment_reason_revision_and_notify_customer(self):
         f=self.f

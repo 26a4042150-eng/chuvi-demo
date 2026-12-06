@@ -1,5 +1,10 @@
 # Kiểm thử ChủVí
 
+## Sắp xếp và lọc ngày cập nhật hồ sơ nhân viên — 06/12/2026
+
+- Danh sách nhân viên và CSV sắp xếp mới nhất trước, không phụ thuộc mức cảnh báo. Bộ lọc từ ngày/đến ngày dùng ngày theo UTC+7, bao gồm trọn ngày kết thúc và có thể kết hợp với tìm kiếm, trạng thái, cảnh báo.
+- 5 kiểm thử API liên quan đạt; `tools/check_staff_dates_ui.py` PASS: thứ tự, khoảng ngày, yêu cầu xuất CSV, chặn khoảng ngày ngược, xóa bộ lọc và màn hình 390px. Dữ liệu kiểm thử riêng, không dùng hồ sơ thật.
+
 ## Thanh toán sau duyệt hồ sơ — 06/12/2026
 
 - Khách gửi hồ sơ không cần thanh toán. Sau khi nhân viên duyệt, hồ sơ ở trạng thái Chờ thanh toán; khách thanh toán mô phỏng 10.000 VNĐ thành công thì chuyển Hoàn tất hồ sơ. Không dùng tiền thật.
