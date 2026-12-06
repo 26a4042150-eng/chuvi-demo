@@ -525,7 +525,8 @@ class CaseStore:
                 if actor['role']!='customer' or profile['status'] not in ('approved','completed'):
                     raise CaseError('Không có quyền thanh toán hồ sơ này.',403)
                 if row['status']=='expired':
-                    raise CaseError('Giao dịch đã hết hạn. Hãy thử lại.',409)
+                    # Commit the expired state; the client receives the latest detail and can retry.
+                    return False
             if row['status'] in ('success','failed'):
                 return False
             if row['status']=='expired' and (

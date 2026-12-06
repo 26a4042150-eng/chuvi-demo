@@ -330,6 +330,23 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(self.a.post(endpoint+'/result',json=outcome).json()['status'],'completed')
         self.assertEqual(self.staff.get('/api/profiles/'+pid).json()['status'],'completed')
 
+    def test_demo_expired_result_returns_latest_status_and_retry(self):
+        pid=self.approved_for_payment()
+        rev=self.store.get(pid,self.actor(self.a))['revision']
+        endpoint=f'/api/profiles/{pid}/payment/demo'
+        body={'revision':rev,'agreed':True}
+        started=self.a.post(endpoint,json=body).json()['payment']
+        with self.store.connection() as c:
+            c.execute('UPDATE payments SET expires_at=? WHERE txn_ref=?',(time.time()-1,started['txn_ref']))
+        result=self.a.post(endpoint+'/result',json={'txn_ref':started['txn_ref'],'outcome':'success'})
+        self.assertEqual(result.status_code,200,result.text)
+        self.assertEqual(result.json()['status'],'approved')
+        self.assertEqual(result.json()['payment']['status'],'expired')
+        latest=self.a.post(endpoint,json=body).json()['payment']
+        self.assertNotEqual(latest['txn_ref'],started['txn_ref'])
+        paid=self.a.post(endpoint+'/result',json={'txn_ref':latest['txn_ref'],'outcome':'success'})
+        self.assertEqual(paid.json()['status'],'completed')
+
     def test_pending_payment_is_removed_with_profile(self):
         pid=self.approved_for_payment()
         actor=self.actor(self.a)

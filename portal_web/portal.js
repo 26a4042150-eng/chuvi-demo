@@ -2,7 +2,7 @@
 let me=null, current=null, statuses={}, stream=null, portraitBlob=null, navigationId=0, createPending=false;
 let questionnaire=null;
 let selectingProfiles=false, profileRows=[], selectedProfiles=new Map(), deletingProfiles=false, refreshSequence=0;
-let leavePromise=null, confirmPromise=null, writesPending=0, capturePending=false, paymentWatch=null, paymentPopup=null;
+let leavePromise=null, confirmPromise=null, writesPending=0, capturePending=false, paymentWatch=null, paymentPopup=null, demoPaymentBusy=false;
 const REMEMBER_USER_KEY='chuvi_remember_username';
 const EYE_OPEN_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_CLOSED_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a3 3 0 0 0 4.2 4.2M9.9 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18.2 18.2 0 0 1-3.2 4.2M6.6 6.6A17.7 17.7 0 0 0 2 12s3.5 7 10 7a10.4 10.4 0 0 0 4.4-.9"/></svg>';
@@ -73,6 +73,7 @@ function say(text,kind='warning',duration=0){
  if(text&&duration)messageTimer=setTimeout(()=>{if(sequence===messageSequence){message.textContent='';message.dataset.kind='';}},duration);
 }
 function paymentReceipt(payment,profile){
+ if(!payment)return {text:'Chưa có giao dịch thanh toán. Hãy thử lại.',kind:'warning'};
  const amount=new Intl.NumberFormat('vi-VN').format(payment.amount)+' VNĐ';
  if(payment.status==='success'){
   const raw=payment.pay_date||'',parts=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(raw);
@@ -81,7 +82,8 @@ function paymentReceipt(payment,profile){
   return {text:`Thanh toán thành công: ${amount}${paidAt?' · '+paidAt:''}. ${next}`,kind:'success'};
  }
  if(payment.status==='failed')return {text:'Thanh toán chưa thành công. Hồ sơ vẫn chờ thanh toán; bạn có thể thử lại.',kind:'error'};
- return {text:'Hết thời hạn thanh toán. Hồ sơ vẫn chờ thanh toán; bạn có thể thử lại.',kind:'warning'};
+ if(payment.status==='expired')return {text:'Hết thời hạn thanh toán. Hồ sơ vẫn chờ thanh toán; bạn có thể thử lại.',kind:'warning'};
+ return {text:'Giao dịch đang chờ thanh toán.',kind:'warning'};
 }
 function stopPaymentWatch(){
  if(paymentWatch?.timer)clearTimeout(paymentWatch.timer);
@@ -209,7 +211,7 @@ async function refresh(){
  if(rowsChanged||changed||!$('profiles').childElementCount)renderProfileRows();
  if(me.role==='customer'&&current&&!writesPending&&!isDraft()&&current.status!=='needs_info'){
   const id=current.id,row=profileRows.find(p=>p.id===id),visit=navigationId;
-  if(row&&row.revision!==current.revision){
+  if(row&&(row.revision!==current.revision||(current.status==='approved'&&current.payment?.status==='pending'&&Date.now()>=current.payment.expires_at*1000))){
    const result=await api('/api/profiles/'+id);
    if(me?.id===actor&&visit===navigationId&&current?.id===id){current=result;render();}
   }
@@ -373,6 +375,7 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
    else html+=`<button id="pay-approved" class="primary">${payment?.status==='success'?'Xác nhận hoàn tất (đã thanh toán)':'Thanh toán 10.000 VNĐ'}</button>`;
   }else html+='<p>Đang chờ khách hàng thanh toán. Nhân viên không thực hiện thay khách.</p>';
   if(payment?.txn_ref)html+=`<p class="muted">Mã giao dịch: ${esc(payment.txn_ref)}</p>`;
+  html+='<p id="payment-feedback" role="status" aria-live="polite" hidden></p>';
   html+='</section>';
  }
  if(d?.camera_test_skip)html+='<p class="notice warning test-mode-note"><strong>Hồ sơ kiểm thử · Chưa đối chiếu khuôn mặt</strong><br>Hoàn tất đối chiếu trước khi gửi hồ sơ.</p>';
@@ -404,7 +407,10 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
  }
  if(me.role==='staff'){if(p.status==='submitted')html+='<button id="receive" class="primary">Tiếp nhận bản bổ sung</button>';if(p.status==='in_review')html+='<section class="staff-decision"><h3>Xử lý hồ sơ</h3><label>Phản hồi cho khách hàng<textarea id="staff-note" maxlength="2000" rows="4" required placeholder="Nhập kết quả, lý do hoặc thông tin cần bổ sung."></textarea></label><div class="actions"><button id="approve-case" class="primary">Duyệt hồ sơ</button><button id="request-info">Yêu cầu bổ sung</button><button id="reject-case" class="danger">Từ chối</button><button id="close-case">Kết thúc tư vấn</button></div></section>';}
  if(p.result)html+='<div class="notice"><h3>Kết quả xem xét</h3><p>'+esc(p.result)+'</p></div>';
- if(!isDraft())html+='<h3>Lịch sử xử lý</h3><ul class="timeline">'+p.events.map(e=>`<li><strong>${esc(statuses[e.kind]||e.kind)}</strong> · ${when(e.created)}<br>${esc(e.note)}</li>`).join('')+'</ul>';
+ if(!isDraft()){
+  const eventLabels={payment_pending:'Chờ thanh toán',payment_success:'Thanh toán thành công',payment_failed:'Thanh toán thất bại',payment_expired:'Thanh toán hết hạn'};
+  html+=`<details id="processing-history" class="processing-history" ${$('processing-history')?.open?'open':''}><summary>Lịch sử xử lý</summary><ul class="timeline">${p.events.map(e=>`<li><strong>${esc(eventLabels[e.kind]||statuses[e.kind]||e.kind)}</strong> · ${when(e.created)}<br>${esc(e.note)}</li>`).join('')}</ul></details>`;
+ }
  if(me.role==='customer'&&!['draft','closed','approved','completed','rejected','withdrawn'].includes(p.status)){const high=d?.risk?.level==='Cao'&&!d.questionnaire_outdated;if(high&&!(editable&&d.step===5))html+=`<label><input type="checkbox" id="withdraw-ack">${esc(d.risk.acknowledgement_text)}</label>`;html+=`<button id="withdraw" ${high?'disabled':''}>${high?'Tạm dừng / Hủy yêu cầu':'Rút yêu cầu'}</button>`;}
  if(isDraft())html+='<div class="actions"><button id="leave-draft-button">Lưu nháp / Hủy hồ sơ</button></div>';
  releasePreviews();$('detail').innerHTML=html;arrangeProfileActions();$('detail').hidden=false;$('refresh-profile').hidden=isDraft();
@@ -447,9 +453,26 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
    }catch(e){popup.close();paymentPopup=null;throw e;}
  });
  const demoResult=async outcome=>{
-  const result=await api(`/api/profiles/${p.id}/payment/demo/result`,{txn_ref:p.payment.txn_ref,outcome});
-  if(current?.id===p.id){current=result;render();}
-  await refresh();const notice=paymentReceipt(result.payment,result);say(notice.text,notice.kind,10000);
+  if(demoPaymentBusy)return;
+  demoPaymentBusy=true;
+  const actor=me?.id,visit=navigationId;writesPending++;
+  const buttons=['demo-success','demo-failed'].map($).filter(Boolean);
+  buttons.forEach(button=>button.disabled=true);
+  say('Đang xử lý thanh toán mô phỏng…');
+  const feedback=$('payment-feedback');if(feedback){feedback.hidden=false;feedback.textContent='Đang xử lý thanh toán mô phỏng…';}
+  try{
+   const result=await api(`/api/profiles/${p.id}/payment/demo/result`,{txn_ref:p.payment.txn_ref,outcome});
+   if(me?.id!==actor)return;
+   if(visit===navigationId&&current?.id===p.id){current=result;render();}
+   await refresh();const notice=paymentReceipt(result.payment,result);say(notice.text,notice.kind,10000);
+   if(me?.id===actor&&current?.id===p.id&&$('payment-feedback')){$('payment-feedback').hidden=false;$('payment-feedback').textContent=notice.text;}
+  }catch(error){
+   if(me?.id===actor&&visit===navigationId&&current?.id===p.id){
+    try{const latest=await api(`/api/profiles/${p.id}`);if(me?.id===actor&&visit===navigationId&&current?.id===p.id){current=latest;render();}}catch{}
+    if($('payment-feedback')){$('payment-feedback').hidden=false;$('payment-feedback').textContent=error.message;}
+   }
+   throw error;
+  }finally{demoPaymentBusy=false;writesPending--;buttons.forEach(button=>button.disabled=false);}
  };
  bind('demo-success',()=>demoResult('success'));bind('demo-failed',()=>demoResult('failed'));
  bind('back',()=>act('back',{step:d.step===2?0:d.step-1}));bind('receive',()=>act('receive'));bind('request-info',()=>staffDecision('request_info'));bind('approve-case',()=>staffDecision('approve'));bind('reject-case',()=>staffDecision('reject'));bind('close-case',()=>staffDecision('close'));bind('withdraw',async()=>{const code='CV-'+p.id.slice(0,8).toUpperCase();if(await openConfirmDialog({badge:'XÁC NHẬN RÚT HỒ SƠ',title:`Bạn muốn rút hồ sơ ${code}?`,description:'Hồ sơ sẽ dừng xử lý và chuyển sang trạng thái Đã rút. Lịch sử xử lý và thông tin đã gửi vẫn được lưu để đối chiếu.',details:[['Mã hồ sơ',code],['Trạng thái hiện tại',statuses[p.status]||p.status]],confirmLabel:'Xác nhận rút hồ sơ',cancelLabel:'Giữ hồ sơ',tone:'danger'}))await act('withdraw',{agreed:Boolean(($('ack')||$('withdraw-ack'))?.checked)});});
