@@ -364,16 +364,20 @@ function documentFacts(fields={}){
 function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['draft','needs_info'].includes(p.status);$('profile-title').textContent=me.role==='staff'?'Xem xét hồ sơ':p.status==='needs_info'?'Bổ sung hồ sơ':editable?'Tạo hồ sơ':'Chi tiết hồ sơ';document.title=$('profile-title').textContent+' · ChủVí';const contactLabel=me.role==='customer'?'Liên hệ nhân viên':'Chat với khách hàng';let html=`<div class="profile-card-heading"><h2>Hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</h2><button id="contact-staff" class="contact-button" aria-label="${contactLabel}" title="${contactLabel}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a8 8 0 0 1-8 8H5l-3 2v-10a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M7 9h8M7 13h5"/></svg><span>${contactLabel}</span></button></div>`;
  if(!isDraft())html+=`<span class="badge">${esc(statuses[p.status])}</span><p class="muted">${p.status==='approved'?'Nhân viên đã duyệt hồ sơ trong ChủVí.':'Trạng thái trên thể hiện tiến độ xử lý hồ sơ trong ChủVí.'} Việc mở tài khoản ngân hàng cần được xác minh riêng.</p>`;
  if(p.status==='approved'||p.status==='completed'){
-  const method=p.payment_mode==='vnpay'?'VNPay Sandbox':'Mô phỏng nội bộ ChủVí';
+  const method=p.payment_mode==='vnpay'?'VNPay':'ChủVí Bank';
   const payment=p.payment, pending=payment?.status==='pending'&&payment?.provider==='demo'&&p.payment_mode==='demo';
-  html+=`<section class="payment-panel"><h3>${p.status==='completed'?'Thanh toán hoàn tất':'Thanh toán sau duyệt hồ sơ'}</h3><p>Phí dịch vụ mô phỏng: <strong>10.000 VNĐ</strong> · Không sử dụng tiền thật.</p>`;
-  if(p.status==='completed')html+=`<p class="notice success">Đã thanh toán thành công · ${esc(payment?.provider==='demo'?'Mô phỏng nội bộ ChủVí':'VNPay Sandbox')}</p>`;
+  html+=`<section class="payment-panel"><div class="payment-heading"><h3>${p.status==='completed'?'Thanh toán hoàn tất':'Thanh toán hồ sơ'}</h3><span class="payment-sandbox">Sandbox</span></div>`;
+  if(p.status==='completed')html+=`<p>Phí dịch vụ: <strong>10.000 VNĐ</strong></p><p class="notice success">Đã thanh toán thành công · ${esc(payment?.provider==='demo'?'ChủVí Bank Sandbox':'VNPay Sandbox')}</p>`;
   else if(me.role==='customer'){
-   html+=`<p>Phương thức: ${esc(method)}.</p>`;
+   html+=`<div class="payment-layout"><div class="payment-bank"><p class="payment-bank-label">${p.payment_mode==='demo'?'Ngân hàng thử nghiệm':'Cổng thanh toán'}</p><div class="payment-bank-brand"><span class="payment-bank-icon" aria-hidden="true">▥</span><strong>${esc(method)}</strong></div><p class="payment-bank-label">Số tiền thanh toán</p><div class="payment-amount">10.000 <small>VNĐ</small></div><p class="muted">Nội dung: Thanh toán hồ sơ CV-${esc(p.id.slice(0,8).toUpperCase())}</p>`;
    if(['failed','expired'].includes(payment?.status))html+='<p class="notice warning">Giao dịch chưa thành công hoặc đã hết hạn. Bạn có thể thử lại.</p>';
-   if(pending)html+='<p class="notice warning">Môi trường kiểm thử: chọn kết quả mô phỏng, không nhập thông tin thẻ.</p><div class="actions"><button id="demo-success" class="primary">Mô phỏng thanh toán thành công</button><button id="demo-failed">Mô phỏng thất bại</button></div>';
+   if(pending)html+='<div class="actions"><button id="demo-success" class="primary">Xác nhận thanh toán</button><button id="demo-failed">Hủy giao dịch</button></div>';
    else html+=`<button id="pay-approved" class="primary">${payment?.status==='success'?'Xác nhận hoàn tất (đã thanh toán)':'Thanh toán 10.000 VNĐ'}</button>`;
-  }else html+='<p>Đang chờ khách hàng thanh toán. Nhân viên không thực hiện thay khách.</p>';
+   html+='</div>';
+   if(p.payment_mode==='demo')html+=`<div class="payment-qr"><h4>Mã QR thanh toán</h4><img id="payment-qr-image" src="/api/profiles/${esc(p.id)}/payment/demo/qr?ref=${encodeURIComponent(payment?.txn_ref||'new')}" alt="Mã QR Sandbox của ngân hàng thử nghiệm ChủVí" width="192" height="192"><p>Mã QR Sandbox · Không chuyển tiền thật</p></div>`;
+   else html+='<div class="payment-qr payment-qr-gateway"><h4>Mã QR thanh toán</h4><p>Mở VNPay để chọn ngân hàng và nhận mã QR từ cổng thanh toán.</p></div>';
+   html+='</div>';
+  }else html+='<p>Phí dịch vụ: <strong>10.000 VNĐ</strong></p><p>Đang chờ khách hàng thanh toán. Nhân viên không thực hiện thay khách.</p>';
   if(payment?.txn_ref)html+=`<p class="muted">Mã giao dịch: ${esc(payment.txn_ref)}</p>`;
   html+='<p id="payment-feedback" role="status" aria-live="polite" hidden></p>';
   html+='</section>';
@@ -458,8 +462,8 @@ function render(){if(!current)return;const p=current,d=p.draft,editable=d&&['dra
   const actor=me?.id,visit=navigationId;writesPending++;
   const buttons=['demo-success','demo-failed'].map($).filter(Boolean);
   buttons.forEach(button=>button.disabled=true);
-  say('Đang xử lý thanh toán mô phỏng…');
-  const feedback=$('payment-feedback');if(feedback){feedback.hidden=false;feedback.textContent='Đang xử lý thanh toán mô phỏng…';}
+  say('Đang xử lý thanh toán…');
+  const feedback=$('payment-feedback');if(feedback){feedback.hidden=false;feedback.textContent='Đang xử lý thanh toán…';}
   try{
    const result=await api(`/api/profiles/${p.id}/payment/demo/result`,{txn_ref:p.payment.txn_ref,outcome});
    if(me?.id!==actor)return;

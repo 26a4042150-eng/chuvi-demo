@@ -1,5 +1,6 @@
 """Exercise approval and simulated payment through two independent browser sessions."""
 import socket
+import os
 import sys
 import threading
 import time
@@ -55,9 +56,14 @@ def main():
             staff.locator('#confirm-ok').click()
             expect(staff.locator('#detail')).to_contain_text('Chờ thanh toán')
             expect(customer.locator('#pay-approved')).to_be_visible(timeout=10000)
+            expect(customer.locator('.payment-bank-brand')).to_contain_text('ChủVí Bank')
+            expect(customer.locator('#payment-qr-image')).to_be_visible()
+            assert customer.locator('#payment-qr-image').evaluate('(img)=>img.complete && img.naturalWidth>0')
             expect(staff.locator('#pay-approved')).to_have_count(0)
             customer.locator('#pay-approved').click()
             expect(customer.locator('#demo-failed')).to_be_visible()
+            screenshot=os.environ.get('CHUVI_PAYMENT_SCREENSHOT')
+            if screenshot:customer.locator('.payment-panel').screenshot(path=screenshot)
             customer.locator('#back-to-list').click()
             customer.locator(f'[data-open="{pid}"]').click()
             expect(customer.locator('#demo-failed')).to_be_visible()

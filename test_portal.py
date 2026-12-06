@@ -347,6 +347,23 @@ class TestPortal(unittest.TestCase):
         paid=self.a.post(endpoint+'/result',json={'txn_ref':latest['txn_ref'],'outcome':'success'})
         self.assertEqual(paid.json()['status'],'completed')
 
+    def test_demo_qr_is_non_transfer_and_owner_only(self):
+        import cv2
+        import numpy as np
+        pid=self.approved_for_payment()
+        endpoint=f'/api/profiles/{pid}/payment/demo/qr'
+        self.assertEqual(self.b.get(endpoint).status_code,404)
+        self.assertEqual(self.staff.get(endpoint).status_code,403)
+        qr=self.a.get(endpoint)
+        self.assertEqual(qr.status_code,200)
+        self.assertEqual(qr.headers['content-type'],'image/png')
+        self.assertEqual(qr.headers['cache-control'],'no-store')
+        pixels=cv2.imdecode(np.frombuffer(qr.content,dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
+        payload,_,_=cv2.QRCodeDetector().detectAndDecode(pixels)
+        self.assertIn('NOT A BANK TRANSFER',payload)
+        self.assertIn('10000 VND',payload)
+        self.assertIn('CV-'+pid[:8].upper(),payload)
+
     def test_pending_payment_is_removed_with_profile(self):
         pid=self.approved_for_payment()
         actor=self.actor(self.a)

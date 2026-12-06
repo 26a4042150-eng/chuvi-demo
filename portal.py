@@ -344,11 +344,29 @@ def create_app(data_dir=None):
         store.create_payment(pid,actor,body.revision,body.agreed,'demo')
         return profile_detail(pid,actor)
 
+    @app.get('/api/profiles/{pid}/payment/demo/qr')
+    def demo_payment_qr(pid:str,request:Request):
+        actor=user(request)
+        if payment_config['enabled']:
+            raise CaseError('Mã QR do VNPay Sandbox cung cấp.',409)
+        profile=store.detail(pid,actor)
+        if actor['role']!='customer' or profile['status']!='approved':
+            raise CaseError('Mã QR chỉ dành cho chủ hồ sơ đã duyệt.',403)
+        import io
+        import qrcode
+        payment=profile.get('payment') or {}
+        ref=payment.get('txn_ref') if payment.get('provider')=='demo' and payment.get('status')=='pending' else 'CV-'+pid[:8].upper()
+        # This is intentionally NOT an EMV/VietQR transfer payload.
+        payload=f'CHUVI SANDBOX - NOT A BANK TRANSFER\nREFERENCE={ref}\nAMOUNT=10000 VND'
+        output=io.BytesIO()
+        qrcode.make(payload,box_size=8,border=4).save(output,format='PNG')
+        return Response(output.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})
+
     @app.post('/api/profiles/{pid}/payment/demo/result')
     def demo_payment_result(pid:str,body:DemoPaymentResult,request:Request):
         actor=user(request)
         if payment_config['enabled']:
-            raise CaseError('Thanh toán mô phỏng nội bộ không khả dụng.',409)
+            raise CaseError('Hãy sử dụng VNPay Sandbox.',409)
         store.update_payment(pid,body.txn_ref,body.outcome,provider='demo',actor=actor)
         return profile_detail(pid,actor)
 

@@ -6,6 +6,7 @@ easyocr==1.7.2
 deepface==0.0.93
 tf-keras>=2.16,<2.21
 Pillow>=10,<13
+qrcode==8.2
 numpy>=1.26,<3
 opencv-python==4.11.0.86
 opencv-python-headless==4.11.0.86

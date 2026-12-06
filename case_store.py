@@ -414,7 +414,7 @@ class CaseStore:
             self.event(c,pid,user,target,text)
             message=STATUSES[target]+': '+text
             if action=='approve':
-                message+=' — Hồ sơ đã được duyệt. Bạn có thể thanh toán phí mô phỏng 10.000 VNĐ để hoàn tất.'
+                message+=' — Hồ sơ đã được duyệt. Bạn có thể thanh toán phí 10.000 VNĐ (Sandbox) để hoàn tất.'
             self.notify(c,row['owner_id'],pid,message)
             if action=='withdraw' and row['assigned_id']:
                 self.notify(c,row['assigned_id'],pid,'Khách hàng đã rút hồ sơ.')
@@ -464,7 +464,7 @@ class CaseStore:
             if row['revision']!=revision:
                 raise CaseError('Hồ sơ đã thay đổi. Hãy tải lại.',409)
             if not agreed or provider not in ('demo','vnpay'):
-                raise CaseError('Hãy xác nhận thanh toán mô phỏng.')
+                raise CaseError('Hãy xác nhận thanh toán.')
             now=time.time()
             self._expire_pending_payments(c,pid,now)
             # Preserve older successful sandbox receipts so migrated profiles are not charged twice.
@@ -496,10 +496,10 @@ class CaseStore:
             return False
         pid=row['id']
         c.execute("UPDATE profiles SET status='completed',revision=revision+1,updated=? WHERE id=?",(time.time(),pid))
-        self.event(c,pid,user,'completed','Đã thanh toán mô phỏng và hoàn tất hồ sơ.')
+        self.event(c,pid,user,'completed','Đã thanh toán Sandbox và hoàn tất hồ sơ.')
         self.notify(c,row['owner_id'],pid,'Thanh toán thành công. Hồ sơ đã hoàn tất.')
         if row['assigned_id']:
-            self.notify(c,row['assigned_id'],pid,'Khách hàng đã thanh toán mô phỏng và hoàn tất hồ sơ.')
+            self.notify(c,row['assigned_id'],pid,'Khách hàng đã thanh toán Sandbox và hoàn tất hồ sơ.')
         return True
 
     def payment_by_txn_ref(self,txn_ref):
