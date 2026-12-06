@@ -53,7 +53,7 @@ async function captureCallMedia(state){
 }
 async function startCall(mode){
  if(callSession||!chatSession)return;
- const state={profile_id:chatSession.pid,actor:me.id,mode,incoming:false,device:crypto.randomUUID(),status:'preparing',lastId:0,signals:Promise.resolve(),pendingIce:[]};
+ const state={profile_id:chatSession.pid,actor:me.id,mode,incoming:false,device:randomUUID(),status:'preparing',lastId:0,signals:Promise.resolve(),pendingIce:[]};
  callSession=state;displayCall(state);
  try{
   // Check availability before asking for access to devices.
@@ -86,7 +86,7 @@ async function endCall(message='Cuộc gọi đã kết thúc.'){
  if(state.id){try{await api(`/api/calls/${state.id}/action`,{device:state.device,action:'end'});}catch(error){/* Server leases also close abandoned calls. */}}
 }
 function sendSignal(state,kind,payload){
- const body={device:state.device,nonce:crypto.randomUUID(),kind,payload};
+ const body={device:state.device,nonce:randomUUID(),kind,payload};
  state.signals=state.signals.then(async()=>{
   if(callSession!==state)return;
   try{await api(`/api/calls/${state.id}/signals`,body);}
@@ -172,7 +172,7 @@ async function pollCallInbox(){
   const data=await api('/api/calls');if(me?.id!==actor||callSession)return;
   const incoming=data.calls.find(c=>c.incoming&&c.status==='ringing');
   if(incoming){
-   const state={...incoming,actor,device:crypto.randomUUID(),lastId:0,signals:Promise.resolve(),pendingIce:[]};
+   const state={...incoming,actor,device:randomUUID(),lastId:0,signals:Promise.resolve(),pendingIce:[]};
    callSession=state;displayCall(state);$('call-accept').focus({preventScroll:true});
   }
  }catch(error){/* A background poll retries without interrupting the profile form. */}

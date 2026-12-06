@@ -116,6 +116,11 @@ class PaymentRequest(BaseModel):
     revision: int=Field(ge=0)
     agreed: bool
 
+class DemoPaymentResult(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    txn_ref: str=Field(min_length=1,max_length=80)
+    outcome: Literal['success','failed']
+
 def create_app(data_dir=None):
     load_env_file()
     payment_config=vnpay.load_config()
@@ -305,7 +310,8 @@ def create_app(data_dir=None):
 
     def profile_detail(pid,actor):
         result=store.detail(pid,actor)
-        result['payment_required']=payment_config['enabled']
+        result['payment_required']=result['status']=='approved'
+        result['payment_mode']='vnpay' if payment_config['enabled'] else 'demo'
         return result
 
     @app.get('/api/profiles/{pid}')
@@ -318,6 +324,8 @@ def create_app(data_dir=None):
         if not payment_config['enabled']:
             raise CaseError('Thanh toán sandbox chưa được cấu hình.',503)
         payment=store.create_payment(pid,actor,body.revision,body.agreed)
+        if payment['status']=='success':
+            return {'profile':profile_detail(pid,actor),'payment':{'status':'success'}}
         public_base=payment_config['public_base_url'] or str(request.base_url).rstrip('/')
         ip_addr=request.client.host if request.client else '127.0.0.1'
         redirect_url=vnpay.build_payment_url(
@@ -327,6 +335,22 @@ def create_app(data_dir=None):
                 'payment':{'txn_ref':payment['txn_ref'],'amount':payment['amount'],
                            'status':payment['status'],'expires_at':payment['expires_at']}}
 
+    @app.post('/api/profiles/{pid}/payment/demo')
+    def create_demo_payment(pid:str,body:PaymentRequest,request:Request):
+        actor=user(request)
+        if payment_config['enabled']:
+            raise CaseError('Hãy sử dụng VNPay Sandbox.',409)
+        store.create_payment(pid,actor,body.revision,body.agreed,'demo')
+        return profile_detail(pid,actor)
+
+    @app.post('/api/profiles/{pid}/payment/demo/result')
+    def demo_payment_result(pid:str,body:DemoPaymentResult,request:Request):
+        actor=user(request)
+        if payment_config['enabled']:
+            raise CaseError('Thanh toán mô phỏng nội bộ không khả dụng.',409)
+        store.update_payment(pid,body.txn_ref,body.outcome,provider='demo',actor=actor)
+        return profile_detail(pid,actor)
+
     @app.get('/api/payments/vnpay/return')
     def vnpay_return(request:Request):
         params=dict(request.query_params)
@@ -334,7 +358,7 @@ def create_app(data_dir=None):
             raise CaseError('Chữ ký VNPay sandbox không hợp lệ.',400)
         txn_ref=params.get('vnp_TxnRef','')
         payment=store.payment_by_txn_ref(txn_ref)
-        if not payment:
+        if not payment or payment['provider']!='vnpay':
             raise CaseError('Không tìm thấy giao dịch sandbox.',404)
         if params.get('vnp_Amount') != str(payment['amount']*100):
             raise CaseError('Số tiền thanh toán không khớp.',400)
@@ -353,7 +377,7 @@ def create_app(data_dir=None):
         params=dict(request.query_params)
         txn_ref=params.get('vnp_TxnRef','')
         payment=store.payment_by_txn_ref(txn_ref)
-        if not payment:
+        if not payment or payment['provider']!='vnpay':
             return JSONResponse({'RspCode':'01','Message':'Order not found'})
         if not payment_config['enabled'] or not vnpay.verify_callback(params,payment_config['hash_secret']):
             return JSONResponse({'RspCode':'97','Message':'Invalid signature'})
@@ -379,8 +403,7 @@ def create_app(data_dir=None):
             remove_assets(files)
             return {'discarded':True}
         elif body.action=='submit':
-            store.submit(pid,actor,body.revision,body.agreed,
-                         require_payment=payment_config['enabled'])
+            store.submit(pid,actor,body.revision,body.agreed)
         elif body.action in ('receive','request_info','close','approve','reject','withdraw'):
             store.transition(pid,actor,body.revision,body.action,body.note,body.agreed)
         else:

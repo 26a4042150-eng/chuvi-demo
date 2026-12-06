@@ -65,13 +65,15 @@ Khách chỉ được sang Chân dung sau khi xác nhận thông tin. Quay lại
 - Đã có chat, gọi thoại/video và dashboard trong portal. Thanh toán VNPay Sandbox đã tích hợp; kiểm tra mã băm toàn vẹn hồ sơ vẫn để riêng.
 
 ## Chạy
-### Thanh toán sandbox VNPay
-- Khi chưa cấu hình VNPay, luồng gửi hồ sơ giữ nguyên như trước; không phát sinh thanh toán.
+### Thanh toán sau khi nhân viên duyệt (mô phỏng / VNPay Sandbox)
+- Khách hoàn thành 5 bước eKYC, xác nhận cảnh báo rồi bấm **Gửi hồ sơ**, không thanh toán ở bước này.
+- Nhân viên tiếp nhận, thẩm định và duyệt hồ sơ. Chỉ khi được duyệt, hồ sơ chuyển sang **Chờ thanh toán** và khách nhận thông báo.
+- Khách mở chi tiết hồ sơ đã duyệt và bấm **Thanh toán 10.000 VNĐ**. Khi chưa cấu hình VNPay, hệ thống dùng **Mô phỏng nội bộ ChủVí**, cho phép chọn kết quả thành công hoặc thất bại, không nhập thông tin thẻ, không sử dụng tiền thật.
 - Sao chép `.env.example` thành `.env` và điền `VNPAY_TMN_CODE` cùng `VNPAY_HASH_SECRET` do môi trường VNPay Sandbox cấp.
 - Đặt `CHUVI_PUBLIC_BASE_URL` là địa chỉ công khai có thể truy cập lại VNPay (không dùng HTTP công khai khi triển khai thực; dùng HTTPS).
-- Trên bước Kết quả, khách xác nhận cảnh báo rồi bấm **Gửi hồ sơ và thanh toán**. VNPay Sandbox mở trong cửa sổ riêng với giao dịch mô phỏng 10.000 VNĐ; trang ChủVí vẫn mở và hiện thông báo thành công sau khi nhận kết quả.
-- Giao dịch có hạn 15 phút. Nếu hết hạn hoặc thất bại, hồ sơ vẫn là nháp và khách có thể thử lại bằng mã giao dịch mới. Máy chủ chỉ gửi hồ sơ sau callback/IPN thành công; thao tác gửi trực tiếp khi chưa trả tiền bị từ chối.
-- Callback `vnpay/return` và `vnpay/ipn` xác thực chữ ký, số tiền và mã giao dịch. Cập nhật thanh toán và gửi hồ sơ nằm trong cùng giao dịch SQLite; callback gửi lặp không tạo sự kiện, phiên bản hoặc thông báo trùng.
+- Khi có cấu hình VNPay Sandbox, cửa sổ thanh toán VNPay mở riêng; chế độ mô phỏng nội bộ bị tắt.
+- Giao dịch có hạn 15 phút. Nếu hết hạn hoặc thất bại, hồ sơ vẫn **Chờ thanh toán** và có thể thử lại bằng mã giao dịch mới. Thanh toán thành công chuyển hồ sơ sang **Hoàn tất hồ sơ** và thông báo cho khách cùng nhân viên phụ trách.
+- Callback `vnpay/return` và `vnpay/ipn` xác thực chữ ký, số tiền và mã giao dịch. Cập nhật thanh toán và hoàn tất nằm trong cùng giao dịch SQLite; callback gửi lặp không tạo sự kiện hoặc thông báo trùng. Hồ sơ chưa duyệt hoặc bị từ chối không được thanh toán.
 - Thanh toán sandbox chỉ mô phỏng dịch vụ và không phê duyệt, không mở tài khoản ngân hàng hoặc ghi nhận dòng tiền thật.
 
 1. Chạy `CHAY_DEMO.bat` hoặc Ctrl+Shift+B trong VS Code. Trang mới mở tại **http://127.0.0.1:7861** (có thể đổi bằng `CHUVI_PORT`).

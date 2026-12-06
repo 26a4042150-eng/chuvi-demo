@@ -55,7 +55,7 @@ async function exportStaffReport(){
  const actor=me?.id,button=$('staff-export');button.disabled=true;
  try{
   const params=new URLSearchParams({q:$('staff-search').value.trim(),status:$('staff-status').value,risk:$('staff-risk').value});
-  const response=await fetch('/api/staff/report.csv?'+params,{credentials:'same-origin',signal:AbortSignal.timeout(15000)});
+  const response=await fetch('/api/staff/report.csv?'+params,{credentials:'same-origin',signal:timeoutSignal(15000)});
   if(!response.ok){const error=await response.json();if(response.status===401){me=null;showAuth();}throw Error(error.error||'Chưa xuất được báo cáo.');}
   const blob=await response.blob();if(me?.id!==actor)return;
   const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='chuvi-ho-so.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -72,7 +72,7 @@ async function staffDecision(action){
    badge:approved?'XÁC NHẬN DUYỆT HỒ SƠ':'XÁC NHẬN TỪ CHỐI',
    title:approved?`Duyệt hồ sơ ${code}?`:`Từ chối hồ sơ ${code}?`,
    description:approved
-    ?'Hồ sơ sẽ chuyển sang trạng thái Đã duyệt hồ sơ và gửi kết quả cho khách hàng. Đây là kết quả xem xét hồ sơ trong ChủVí.'
+    ?'Hồ sơ sẽ chuyển sang Chờ thanh toán và gửi thông báo cho khách hàng. Thanh toán mô phỏng do khách tự thực hiện sau khi được duyệt.'
     :'Hồ sơ sẽ chuyển sang trạng thái Đã từ chối và gửi lý do từ chối cho khách hàng.',
    details:[
     ['Mã hồ sơ',code],

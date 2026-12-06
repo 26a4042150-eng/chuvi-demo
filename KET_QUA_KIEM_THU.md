@@ -1,5 +1,13 @@
 # Kiểm thử ChủVí
 
+## Thanh toán sau duyệt hồ sơ — 06/12/2026
+
+- Khách gửi hồ sơ không cần thanh toán. Sau khi nhân viên duyệt, hồ sơ ở trạng thái Chờ thanh toán; khách thanh toán mô phỏng 10.000 VNĐ thành công thì chuyển Hoàn tất hồ sơ. Không dùng tiền thật.
+- Không có cấu hình VNPay thì giao diện sử dụng mô phỏng nội bộ; khi có cấu hình Sandbox, chỉ sử dụng VNPay. Hồ sơ chưa duyệt, bị từ chối hoặc người không phải chủ hồ sơ không được thanh toán.
+- Bộ Python: **141/141 đạt**, gồm 7 kiểm thử thanh toán và kiểm tra quyền, thất bại/hết hạn, thử lại, callback lặp. Lỗi DLL PyTorch trước đó đã được khắc phục bằng Visual C++ Redistributable chính thức.
+- `tools/check_payment_ui.py`: PASS trong hai phiên trình duyệt độc lập, nhận trạng thái tự động, mô phỏng thất bại rồi thành công, giao diện 390px không tràn ngang, không lỗi JavaScript. Dữ liệu và công cụ sinh trắc học giả lập; HTTP và SQLite thật. Chưa kiểm thử trực tiếp với tài khoản VNPay Sandbox.
+- Kịch bản giao diện nhân viên mở rộng chạy được đến phần xuất CSV (bao gồm yêu cầu bổ sung, chat, duyệt, thanh toán và từ chối); trình duyệt headless cũ chưa nhận được sự kiện tải tệp. Kiểm thử CSV qua API trong bộ Python vẫn đạt. Bổ sung tương thích timeout và UUID cho trình duyệt cũ.
+
 ## Giao diện nhân viên gọn hơn — 02/12/2026
 
 - Thu gọn dashboard thành bốn thẻ số liệu có biểu tượng; đưa bộ lọc vào cùng khung danh sách. Bảng hồ sơ thể hiện mã/tên, trạng thái, cảnh báo, thời điểm và thao tác; chuyển sang thẻ trên điện thoại. Rút gọn tiêu đề, nút xuất CSV và phản hồi; chỉ hiện Xóa bộ lọc khi có điều kiện lọc.

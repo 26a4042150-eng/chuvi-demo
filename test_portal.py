@@ -70,7 +70,7 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(self.cmd(self.a,pid,'read_safety_notice',agreed=True).status_code,200)
         result=self.cmd(self.a,pid,'risk',answers=['Không']*7)
         self.assertEqual(result.status_code,200)
-        self.assertEqual(result.json()['payment_required'],self.app.state.payment_config['enabled'])
+        self.assertFalse(result.json()['payment_required'])
         return pid
 
     def test_safety_notice_required_persistent_and_saved_in_snapshot(self):
@@ -234,13 +234,11 @@ class TestPortal(unittest.TestCase):
         params['vnp_Amount']='2000000'
         self.assertFalse(vnpay.verify_callback(params,config['hash_secret']))
 
-        pid=self.new()
-        with self.store.connection() as c:
-            c.execute('UPDATE profiles SET state_json=? WHERE id=?',
-                      (json.dumps({'step':5,'risk':{'level':'Thấp','rules_version':'ChuVi-context-1.0'}}),pid))
-        actor={'id':self.a.get('/api/me').json()['id'],'role':'customer'}
-        first=self.store.create_payment(pid,actor)
-        second=self.store.create_payment(pid,actor)
+        pid=self.approved_for_payment()
+        actor=self.actor(self.a)
+        revision=self.store.get(pid,actor)['revision']
+        first=self.store.create_payment(pid,actor,revision,True)
+        second=self.store.create_payment(pid,actor,revision,True)
         self.assertEqual(first['txn_ref'],second['txn_ref'])
         self.assertTrue(self.store.update_payment(pid,first['txn_ref'],'success','TX123','NCB','00','20261203223500'))
         self.assertFalse(self.store.update_payment(pid,first['txn_ref'],'success','TX123','NCB','00','20261203223500'))
@@ -248,19 +246,27 @@ class TestPortal(unittest.TestCase):
             count=c.execute("SELECT COUNT(*) FROM events WHERE profile_id=? AND kind='payment_success'",(pid,)).fetchone()[0]
         self.assertEqual(count,1)
 
-    def test_successful_payment_submits_once_and_failed_payment_does_not_submit(self):
+    def approved_for_payment(self):
         pid=self.complete()
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,200)
+        self.assertEqual(self.cmd(self.staff,pid,'receive').status_code,200)
+        self.assertEqual(self.cmd(self.staff,pid,'approve',note='Đã xem xét hồ sơ').status_code,200)
+        self.assertEqual(self.a.get('/api/profiles/'+pid).json()['status'],'approved')
+        return pid
+
+    def test_successful_payment_completes_once_and_failed_payment_keeps_approved(self):
+        pid=self.approved_for_payment()
         actor=self.actor(self.a)
         revision=self.store.get(pid,actor)['revision']
         failed=self.store.create_payment(pid,actor,revision,True)
         self.assertTrue(self.store.update_payment(pid,failed['txn_ref'],'failed',response_code='24'))
-        self.assertEqual(self.store.get(pid,actor)['status'],'draft')
+        self.assertEqual(self.store.get(pid,actor)['status'],'approved')
 
         revision=self.store.get(pid,actor)['revision']
         paid=self.store.create_payment(pid,actor,revision,True)
         self.assertTrue(self.store.update_payment(pid,paid['txn_ref'],'success','TX123','NCB','00','20261204010000'))
         self.assertFalse(self.store.update_payment(pid,paid['txn_ref'],'success','TX123','NCB','00','20261204010000'))
-        self.assertEqual(self.store.get(pid,actor)['status'],'submitted')
+        self.assertEqual(self.store.get(pid,actor)['status'],'completed')
         with self.store.connection() as c:
             submitted_events=c.execute(
                 "SELECT COUNT(*) FROM events WHERE profile_id=? AND kind='submitted'",(pid,)).fetchone()[0]
@@ -269,8 +275,8 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(submitted_events,1)
         self.assertEqual(versions,1)
 
-    def test_expired_payment_keeps_draft_and_retry_uses_new_transaction(self):
-        pid=self.complete()
+    def test_expired_payment_keeps_approved_and_retry_uses_new_transaction(self):
+        pid=self.approved_for_payment()
         actor=self.actor(self.a)
         revision=self.store.get(pid,actor)['revision']
         first=self.store.create_payment(pid,actor,revision,True)
@@ -279,38 +285,60 @@ class TestPortal(unittest.TestCase):
                       (time.time()-1,first['txn_ref']))
 
         detail=self.store.detail(pid,actor)
-        self.assertEqual(detail['status'],'draft')
+        self.assertEqual(detail['status'],'approved')
         self.assertEqual(detail['payment']['status'],'expired')
         with self.assertRaises(CaseError):
-            self.store.submit(pid,actor,revision,True,require_payment=True)
+            self.store.submit(pid,actor,revision,True)
 
         retry=self.store.create_payment(pid,actor,revision,True)
         self.assertNotEqual(retry['txn_ref'],first['txn_ref'])
         self.assertEqual(retry['status'],'pending')
         self.assertGreater(retry['expires_at'],time.time())
 
-    def test_payment_after_edit_requires_new_confirmation(self):
+    def test_payment_requires_approval_and_owner(self):
         pid=self.complete()
         actor=self.actor(self.a)
         revision=self.store.get(pid,actor)['revision']
-        payment=self.store.create_payment(pid,actor,revision,True)
-        row=self.store.get(pid,actor)
-        self.store.save_state(pid,actor,revision,json.loads(row['state_json']))
-        self.assertTrue(self.store.update_payment(pid,payment['txn_ref'],'success'))
-        self.assertEqual(self.store.get(pid,actor)['status'],'draft')
-        self.assertEqual(self.store.payment_by_txn_ref(payment['txn_ref'])['status'],'success')
-        self.store.submit(pid,actor,revision+1,True,require_payment=True)
-        self.assertEqual(self.store.get(pid,actor)['status'],'submitted')
+        self.assertEqual(self.a.post(f'/api/profiles/{pid}/payment/demo',json={'revision':revision,'agreed':True}).status_code,403)
+        self.assertEqual(self.cmd(self.a,pid,'submit',agreed=True).status_code,200)
+        self.assertEqual(self.cmd(self.staff,pid,'receive').status_code,200)
+        self.assertEqual(self.cmd(self.staff,pid,'reject',note='Không đủ điều kiện').status_code,200)
+        revision=self.store.get(pid,actor)['revision']
+        self.assertEqual(self.a.post(f'/api/profiles/{pid}/payment/demo',json={'revision':revision,'agreed':True}).status_code,403)
 
-    def test_pending_payment_is_removed_with_draft(self):
-        pid=self.complete()
+    def test_demo_payment_retry_and_complete(self):
+        pid=self.approved_for_payment()
+        actor=self.actor(self.a)
+        revision=self.store.get(pid,actor)['revision']
+        endpoint=f'/api/profiles/{pid}/payment/demo'
+        body={'revision':revision,'agreed':True}
+        self.assertEqual(self.staff.post(endpoint,json=body).status_code,403)
+        self.assertEqual(self.b.post(endpoint,json=body).status_code,404)
+        created=self.a.post(endpoint,json=body)
+        self.assertEqual(created.status_code,200,created.text)
+        txn=created.json()['payment']['txn_ref']
+        self.assertEqual(created.json()['payment']['provider'],'demo')
+        outcome={'txn_ref':txn,'outcome':'failed'}
+        self.assertEqual(self.b.post(endpoint+'/result',json=outcome).status_code,404)
+        self.assertEqual(self.a.post(endpoint+'/result',json=outcome).json()['status'],'approved')
+        retry=self.a.post(endpoint,json=body).json()
+        self.assertNotEqual(retry['payment']['txn_ref'],txn)
+        outcome={'txn_ref':retry['payment']['txn_ref'],'outcome':'success'}
+        completed=self.a.post(endpoint+'/result',json=outcome)
+        self.assertEqual(completed.status_code,200,completed.text)
+        self.assertEqual(completed.json()['status'],'completed')
+        self.assertEqual(self.a.post(endpoint+'/result',json=outcome).json()['status'],'completed')
+        self.assertEqual(self.staff.get('/api/profiles/'+pid).json()['status'],'completed')
+
+    def test_pending_payment_is_removed_with_profile(self):
+        pid=self.approved_for_payment()
         actor=self.actor(self.a)
         revision=self.store.get(pid,actor)['revision']
         payment=self.store.create_payment(pid,actor,revision,True)
-        self.store.discard_draft(pid,actor,revision)
+        self.store.delete_profiles(actor,[{'id':pid,'revision':revision}])
         self.assertIsNone(self.store.payment_by_txn_ref(payment['txn_ref']))
 
-    def test_vnpay_callback_completes_submit_and_ipn_retry_is_idempotent(self):
+    def test_vnpay_callback_completes_approved_and_ipn_retry_is_idempotent(self):
         import hashlib
         import hmac
         import vnpay
@@ -320,7 +348,7 @@ class TestPortal(unittest.TestCase):
             'payment_url':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
             'public_base_url':'http://testserver','ipn_url':'',
         })
-        pid=self.complete()
+        pid=self.approved_for_payment()
         revision=self.store.get(pid,self.actor(self.a))['revision']
         created=self.a.post(f'/api/profiles/{pid}/payment/vnpay',
                             json={'revision':revision,'agreed':True})
@@ -343,7 +371,7 @@ class TestPortal(unittest.TestCase):
 
         returned=self.a.get('/api/payments/vnpay/return',params=params,follow_redirects=False)
         self.assertEqual(returned.status_code,307)
-        self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'submitted')
+        self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'completed')
         retried=self.a.get('/api/payments/vnpay/ipn',params=params)
         self.assertEqual(retried.json()['RspCode'],'00')
         with self.store.connection() as c:

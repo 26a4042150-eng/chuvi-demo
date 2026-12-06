@@ -157,7 +157,7 @@ async function sendChat(event){
  event.preventDefault();const state=chatSession;if(!state||state.sending)return;
  const input=$('chat-input'),body=input.value.trim();if(!body){fieldError(input,'Vui lòng nhập nội dung tin nhắn.');focusField(input);return;}
  const key=state.actor+':'+state.pid,previous=chatDrafts.get(key);
- const pending=previous?.body===body&&previous.client_id?previous:{body,client_id:crypto.randomUUID()};chatDrafts.set(key,pending);
+ const pending=previous?.body===body&&previous.client_id?previous:{body,client_id:randomUUID()};chatDrafts.set(key,pending);
  state.sending=true;$('chat-send').disabled=true;$('chat-error').textContent='';
  try{
   await api(`/api/profiles/${state.pid}/chat/messages`,pending);
