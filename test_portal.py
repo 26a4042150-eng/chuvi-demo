@@ -334,8 +334,15 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(self.store.get(pid,actor)['status'],'approved')
         completed=mobile.post(path)
         self.assertIn('Thanh toán thành công',completed.text)
+        self.assertIn('Quay lại ChủVí',completed.text)
+        self.assertIn(f'href="http://127.0.0.1:7861/#/ho-so/{pid}"',completed.text)
         self.assertEqual(self.store.get(pid,actor)['status'],'completed')
         self.assertIn('Thanh toán thành công',mobile.post(path).text)
+        phone=mobile.get(path,headers={
+            'user-agent':'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
+        })
+        self.assertIn('quay lại ChủVí trên máy tính',phone.text)
+        self.assertNotIn(f'href="http://127.0.0.1:7861/#/ho-so/{pid}"',phone.text)
         self.assertEqual(self.staff.get('/api/profiles/'+pid).json()['status'],'completed')
 
     def test_demo_expired_result_returns_latest_status_and_retry(self):

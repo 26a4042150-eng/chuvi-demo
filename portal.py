@@ -122,7 +122,7 @@ class DemoPaymentResult(BaseModel):
     txn_ref: str=Field(min_length=1,max_length=80)
     outcome: Literal['success','failed']
 
-def create_app(data_dir=None):
+def create_app(data_dir=None,portal_port=7861):
     load_env_file()
     payment_config=vnpay.load_config()
     print('VNPay Sandbox: '+('enabled' if payment_config['enabled'] else 'disabled'),flush=True)
@@ -136,7 +136,9 @@ def create_app(data_dir=None):
     app.state.store=store
     app.state.payment_config=payment_config
     app.state.checkout_base_url=None
-    app.include_router(sandbox_checkout.checkout_router(store,lambda: not payment_config['enabled']))
+    app.state.portal_base_url=f'http://127.0.0.1:{portal_port}'
+    app.include_router(sandbox_checkout.checkout_router(
+        store,lambda: not payment_config['enabled'],app.state.portal_base_url))
     app.state.ice_servers=json.loads(os.environ.get('CHUVI_ICE_SERVERS','[{"urls":"stun:stun.l.google.com:19302"}]'))
     engine_lock=threading.RLock()
     def warmup_identity():
@@ -695,14 +697,15 @@ def main():
                     time.sleep(.5)
         threading.Thread(target=open_when_ready,daemon=True).start()
     print(f'Mở ChủVí tại http://127.0.0.1:{args.port}',flush=True)
-    app=create_app()
+    app=create_app(portal_port=args.port)
     if not app.state.payment_config['enabled']:
         # A dedicated, token-only checkout listener allows a phone on the same
         # private network to scan the QR without exposing the main portal.
         lan=sandbox_checkout.lan_address()
         checkout_port=args.port+1 if args.port<65535 else args.port-1
         if lan!='127.0.0.1':
-            checkout_app=sandbox_checkout.create_checkout_app(app.state.store)
+            checkout_app=sandbox_checkout.create_checkout_app(
+                app.state.store,app.state.portal_base_url)
             checkout_server=uvicorn.Server(uvicorn.Config(checkout_app,host=lan,port=checkout_port,access_log=False,log_level='warning'))
             threading.Thread(target=checkout_server.run,name='sandbox-checkout',daemon=True).start()
             for _ in range(40):

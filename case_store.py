@@ -548,7 +548,8 @@ class CaseStore:
                 self.event(c,pid,actor,'payment_success','Thanh toán Sandbox thành công.')
                 self._complete_paid_profile(c,profile,actor)
                 status='success'
-            return {'txn_ref':payment['txn_ref'],'amount':payment['amount'],'status':status,'expires_at':payment['expires_at']}
+            return {'profile_id':pid,'txn_ref':payment['txn_ref'],'amount':payment['amount'],
+                    'status':status,'expires_at':payment['expires_at']}
 
     def update_payment(self,pid,txn_ref,status,transaction_no='',bank_code='',response_code='',pay_date='',provider='vnpay',actor=None):
         with self.connection() as c:
