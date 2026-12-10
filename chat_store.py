@@ -1,11 +1,23 @@
 """Persisted, profile-scoped conversations, separate from unsubmitted identity data."""
+import os
 import time
 from case_store import CaseError
 
 
 class ChatStore:
-    def __init__(self, store):
+    def __init__(self, store, auto_ack_delay=None):
         self.store = store
+        if auto_ack_delay is None:
+            raw = os.environ.get('CHUVI_AUTO_ACK_SECONDS', '6').strip()
+            try:
+                auto_ack_delay = max(0.0, float(raw))
+            except ValueError:
+                auto_ack_delay = 6.0
+        self.auto_ack_delay = float(auto_ack_delay)
+        with self.store.connection() as c:
+            cols = {r['name'] for r in c.execute('PRAGMA table_info(chat_messages)')}
+            if cols and 'kind' not in cols:
+                c.execute("ALTER TABLE chat_messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'user'")
 
     def _get(self, c, pid, user, claim=False):
         row = c.execute('''SELECT t.*,p.owner_id,p.status,
@@ -47,6 +59,7 @@ class ChatStore:
             rows = c.execute('''SELECT t.profile_id,p.status,t.updated,
                 COALESCE(p.assigned_id,t.assigned_id) AS staff_id,
                 (SELECT COUNT(*) FROM chat_messages m WHERE m.profile_id=t.profile_id AND m.sender_id!=?
+                 AND COALESCE(m.kind,'user')!='ai_ack'
                  AND m.id>COALESCE((SELECT last_id FROM chat_reads WHERE profile_id=t.profile_id AND user_id=?),0)) AS unread
                 FROM conversations t JOIN profiles p ON p.id=t.profile_id
                 WHERE ''' + ('p.owner_id=?' if user['role'] == 'customer' else
@@ -55,16 +68,61 @@ class ChatStore:
             # Unassigned support queue contains identifiers only, never document data or message text.
             return [dict(row) for row in rows]
 
+    def _maybe_insert_auto_ack(self, c, row, staff_name):
+        """Send one automated AI confirmation after customer's first message if staff has not replied."""
+        pid = row['profile_id']
+        if c.execute("SELECT 1 FROM chat_messages WHERE profile_id=? AND kind='ai_ack' LIMIT 1", (pid,)).fetchone():
+            return
+        first_cust = c.execute('''SELECT m.created FROM chat_messages m JOIN users u ON u.id=m.sender_id
+            WHERE m.profile_id=? AND u.role='customer' AND COALESCE(m.kind,'user')='user'
+            ORDER BY m.id ASC LIMIT 1''', (pid,)).fetchone()
+        if not first_cust:
+            return
+        now = time.time()
+        if now - float(first_cust['created']) < self.auto_ack_delay:
+            return
+        staff_replied = c.execute('''SELECT 1 FROM chat_messages m JOIN users u ON u.id=m.sender_id
+            WHERE m.profile_id=? AND u.role='staff' AND COALESCE(m.kind,'user')='user' LIMIT 1''', (pid,)).fetchone()
+        if staff_replied:
+            return
+        code = 'CV-' + pid[:8].upper()
+        if staff_name:
+            body = (
+                f'Tin nhắn của bạn về hồ sơ {code} đã được chuyển đến nhân viên phụ trách ({staff_name}). '
+                'Hệ thống sẽ tự động cập nhật ngay khi nhân viên phản hồi; vui lòng không gửi mật khẩu hay mã OTP.'
+            )
+        else:
+            body = (
+                f'Tin nhắn của bạn về hồ sơ {code} đã được tiếp nhận và chuyển đến bộ phận nhân viên hỗ trợ. '
+                'Nhân viên sẽ sớm nhận xử lý và phản hồi tại khung chat này; vui lòng không gửi mật khẩu hay mã OTP.'
+            )
+        c.execute(
+            "INSERT OR IGNORE INTO chat_messages(profile_id,sender_id,client_id,body,created,kind) VALUES(?,?,?,?,?,'ai_ack')",
+            (pid, row['owner_id'], '__chuvi_ai_ack__', body, now),
+        )
+
     def messages(self, pid, user, after=0):
         with self.store.connection() as c:
+            c.execute('BEGIN IMMEDIATE')
             row = self._get(c, pid, user)
             staff = c.execute('SELECT display_name FROM users WHERE id=?', (row['staff_id'],)).fetchone()
-            messages = c.execute('''SELECT m.id,m.sender_id,m.body,m.created,u.display_name,u.role
+            staff_name = staff['display_name'] if staff else None
+            self._maybe_insert_auto_ack(c, row, staff_name)
+            rows = c.execute('''SELECT m.id,m.sender_id,m.body,m.created,COALESCE(m.kind,'user') AS kind,u.display_name,u.role
                 FROM chat_messages m JOIN users u ON u.id=m.sender_id
                 WHERE m.profile_id=? AND m.id>? ORDER BY m.id LIMIT 101''', (pid, after)).fetchall()
-            return {'profile_id': pid, 'staff_name': staff['display_name'] if staff else None,
-                    'profile_status': row['status'], 'messages': [dict(m) for m in messages[:100]],
-                    'has_more': len(messages) > 100}
+            formatted = []
+            for m in rows[:100]:
+                item = dict(m)
+                kind = item.pop('kind', 'user')
+                if kind == 'ai_ack':
+                    item['sender_id'] = 'chuvi-ai'
+                    item['role'] = 'assistant'
+                    item['display_name'] = 'Trợ lý AI ChủVí'
+                formatted.append(item)
+            return {'profile_id': pid, 'staff_name': staff_name,
+                    'profile_status': row['status'], 'messages': formatted,
+                    'has_more': len(rows) > 100}
 
     def send(self, pid, user, body, client_id):
         body = body.strip()

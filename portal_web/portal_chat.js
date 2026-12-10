@@ -1,5 +1,5 @@
 'use strict';
-let chatSession=null,chatGeneration=0,chatInboxSequence=0,chatInboxSignature='',chatThreads=[];
+let chatSession=null,chatGeneration=0,chatInboxSequence=0,chatInboxSignature='',chatThreads=[],chatHelpSequence=0;
 const chatDrafts=new Map();
 // Curated product guidance, separate from messages sent by customers or staff.
 const chatHelpTopics={
@@ -45,6 +45,44 @@ const chatHelpTopics={
   ['Tin nhắn chưa gửi được thì làm gì?','Kiểm tra kết nối và thông báo trong khung chat. Nội dung sẽ được giữ nếu gửi lỗi; bấm Gửi để thử lại. Việc chọn câu hỏi gợi ý chỉ hiển thị hướng dẫn tự động, không tự gửi câu hỏi cho nhân viên.']
  ]}
 };
+function renderHelpAnswer(question,answerText,topicLabel,{confidence=null,facts=[],loading=false}={}){
+ const box=$('chat-help-answer'),state=chatSession,section=$('chat-help');
+ box.hidden=false;
+ const meta=confidence==null?'':`<span class="chat-ai-meta">AI · Khớp ${Math.round(confidence*100)}%</span>`;
+ const factsHtml=facts.length?`<div class="chat-ai-facts">${facts.map(f=>`<span>${esc(f)}</span>`).join('')}</div>`:'';
+ box.innerHTML=`<span class="chat-auto-label">Hướng dẫn tự động</span>${meta}<h3 tabindex="-1">${esc(question)}</h3>${factsHtml}<p>${esc(answerText)}</p>${loading?'':`<button type="button" id="chat-help-forward">Hỏi nhân viên về vấn đề này</button><small>Điền câu hỏi vào ô tin nhắn; bạn bấm Gửi khi sẵn sàng.</small>`}`;
+ box.querySelector('h3').focus({preventScroll:true});box.scrollIntoView({block:'nearest'});
+ const forward=$('chat-help-forward');
+ if(forward)forward.onclick=()=>{
+  const input=$('chat-input'),text=`[${topicLabel}] ${question}`;
+  if(!input.value.includes(text)){
+   const next=(input.value.trim()?input.value.trim()+'\n':'')+text;
+   if(next.length>input.maxLength){$('chat-error').textContent='Tin nhắn đang nhập quá dài để thêm câu hỏi. Vui lòng rút gọn trước.';input.focus();return;}
+   input.value=next;
+  }
+  clearFieldError(input);section.open=false;input.focus({preventScroll:true});
+ };
+ return box;
+}
+async function askSupportAssistant(question,topicTitle,fallbackAnswer=''){
+ const state=chatSession;if(!state)return;
+ const seq=++chatHelpSequence,pid=state.pid,actor=state.actor;
+ renderHelpAnswer(question,'Đang phân tích dữ liệu hồ sơ hiện tại…',topicTitle,{loading:true});
+ try{
+  const result=await api(`/api/profiles/${pid}/assistant`,{question});
+  if(seq!==chatHelpSequence||chatSession!==state||me?.id!==actor)return;
+  renderHelpAnswer(question,result.answer||fallbackAnswer,result.topic||topicTitle,{confidence:result.confidence,facts:result.facts||[]});
+ }catch(_){
+  if(seq!==chatHelpSequence||chatSession!==state||me?.id!==actor)return;
+  renderHelpAnswer(question,fallbackAnswer||'Chưa thể phân tích tự động. Bạn có thể gửi câu hỏi trực tiếp cho nhân viên bên dưới.',topicTitle);
+ }
+}
+function closeHelpAnswer(){
+ chatHelpSequence++;
+ const box=$('chat-help-answer');
+ box.hidden=true;box.replaceChildren();delete box.dataset.activeQuestion;
+ $('chat-help-questions').querySelectorAll('button').forEach(b=>{b.classList.remove('is-active');b.setAttribute('aria-expanded','false');});
+}
 function syncChatHelp(force=false){
  const state=chatSession,section=$('chat-help');
  if(!state||me?.role!=='customer'){section.hidden=true;return;}
@@ -53,21 +91,16 @@ function syncChatHelp(force=false){
  const key=profile?(!['draft','needs_info'].includes(profile.status)?'tracking':profile.status==='needs_info'?'tracking':({0:'consent',1:'documents',2:'documents',3:'portrait',4:'risk',5:'review'}[profile.draft?.step]||'general')):'general';
  section.hidden=false;if(!force&&state.helpKey===key)return;state.helpKey=key;
  const topic=chatHelpTopics[key];$('chat-help-title').textContent='Gợi ý hỗ trợ · '+topic.title;
- $('chat-help-answer').hidden=true;$('chat-help-answer').replaceChildren();
- $('chat-help-questions').innerHTML=topic.items.map(([question],i)=>`<button type="button" data-help-question="${i}">${esc(question)}</button>`).join('');
+ closeHelpAnswer();
+ $('chat-help-questions').innerHTML=topic.items.map(([question],i)=>`<button type="button" data-help-question="${i}" aria-expanded="false">${esc(question)}</button>`).join('');
  $('chat-help-questions').querySelectorAll('button').forEach(button=>button.onclick=()=>{
-  const [question,answer]=topic.items[Number(button.dataset.helpQuestion)],box=$('chat-help-answer');
-  box.hidden=false;box.innerHTML=`<span class="chat-auto-label">Hướng dẫn tự động</span><h3 tabindex="-1">${esc(question)}</h3><p>${esc(answer)}</p><button type="button" id="chat-help-forward">Hỏi nhân viên về vấn đề này</button><small>Điền câu hỏi vào ô tin nhắn; bạn bấm Gửi khi sẵn sàng.</small>`;
-  box.querySelector('h3').focus({preventScroll:true});box.scrollIntoView({block:'nearest'});
-  $('chat-help-forward').onclick=()=>{
-   const input=$('chat-input'),text=`[${topic.title}] ${question}`;
-   if(!input.value.includes(text)){
-    const next=(input.value.trim()?input.value.trim()+'\n':'')+text;
-    if(next.length>input.maxLength){$('chat-error').textContent='Tin nhắn đang nhập quá dài để thêm câu hỏi. Vui lòng rút gọn trước.';input.focus();return;}
-    input.value=next;
-   }
-   clearFieldError(input);section.open=false;input.focus({preventScroll:true});
-  };
+  const idx=button.dataset.helpQuestion,box=$('chat-help-answer');
+  if(!box.hidden&&box.dataset.activeQuestion===idx){closeHelpAnswer();return;}
+  closeHelpAnswer();
+  box.dataset.activeQuestion=idx;
+  button.classList.add('is-active');button.setAttribute('aria-expanded','true');
+  const [question,answer]=topic.items[Number(idx)];
+  askSupportAssistant(question,topic.title,answer);
  });
  section.open=true;
 }
@@ -87,12 +120,12 @@ function renderChatMenu(){
  $('chat-menu-items').innerHTML=choices.size?Array.from(choices.values()).map(c=>`<button data-chat-choice="${c.id}"><span>Hồ sơ CV-${esc(c.id.slice(0,8).toUpperCase())}</span><small>${esc(statuses[c.status]||c.status)}${c.unread?' · '+c.unread+' tin mới':''}</small></button>`).join(''):'<p class="muted">'+(me.role==='staff'?'Yêu cầu hỗ trợ sẽ xuất hiện khi khách hàng liên hệ.':'Mở hoặc tạo hồ sơ để bắt đầu trao đổi với nhân viên.')+'</p>';
  $('chat-menu-items').querySelectorAll('button').forEach(button=>button.onclick=()=>safe(async()=>{button.disabled=true;const c=choices.get(button.dataset.chatChoice);try{await openChat(c.id,c.action);}finally{button.disabled=false;}}));
 }
-function closeChat(){
- if(chatSession){const key=chatSession.actor+':'+chatSession.pid;const draft=chatDrafts.get(key)||{};chatDrafts.set(key,{...draft,body:$('chat-input').value});}
- chatSession=null;chatGeneration++;$('chat-panel').hidden=true;$('chat-messages').replaceChildren();$('chat-error').textContent='';$('chat-input').value='';
- $('chat-help').hidden=true;$('chat-help-answer').replaceChildren();
- updateChatLauncher();
-}
+ function closeChat(){
+  if(chatSession){const key=chatSession.actor+':'+chatSession.pid;const draft=chatDrafts.get(key)||{};chatDrafts.set(key,{...draft,body:$('chat-input').value});}
+  chatSession=null;chatGeneration++;chatHelpSequence++;$('chat-panel').hidden=true;$('chat-messages').replaceChildren();$('chat-error').textContent='';$('chat-input').value='';
+  $('chat-help').hidden=true;closeHelpAnswer();
+  updateChatLauncher();
+ }
 function resetChats(){closeChat();chatDrafts.clear();chatThreads=[];chatInboxSequence++;chatInboxSignature='';$('chat-threads').replaceChildren();$('chat-menu').hidden=true;updateChatLauncher();}
 async function refreshChats(){
  if(!me)return;const actor=me.id,sequence=++chatInboxSequence;
@@ -127,7 +160,7 @@ function appendChatMessages(state,messages){
  for(const message of messages){
   if(message.id<=state.lastId)continue;
   log.querySelector('.chat-empty')?.remove();
-  const bubble=document.createElement('article');bubble.className='chat-bubble'+(message.sender_id===me.id?' mine':'');
+  const bubble=document.createElement('article');bubble.className='chat-bubble'+(message.sender_id===me.id?' mine':'')+(message.role==='assistant'?' is-ai':'');
   const who=document.createElement('strong');who.textContent=message.sender_id===me.id?'Bạn':(message.role==='staff'?'Nhân viên · ':'')+message.display_name;
   const body=document.createElement('p');body.textContent=message.body;
   const stamp=document.createElement('time');stamp.dateTime=new Date(message.created*1000).toISOString();stamp.textContent=when(message.created);

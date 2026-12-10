@@ -19,6 +19,7 @@ import risk_rules
 import staff_reports
 import vnpay
 import sandbox_checkout
+import support_assistant
 
 ROOT=Path(__file__).resolve().parent
 DATA=Path(os.environ.get('CHUVI_DATA_DIR',str(ROOT/'private_data'))).resolve()
@@ -68,6 +69,10 @@ class ChatMessage(BaseModel):
 class ChatRead(BaseModel):
     model_config=ConfigDict(extra='forbid')
     last_id: int=Field(ge=0)
+
+class AssistantQuery(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    question: str=Field(min_length=1,max_length=500)
 
 class DeleteProfiles(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -273,6 +278,26 @@ def create_app(data_dir=None,portal_port=7861):
     @app.post('/api/profiles/{pid}/chat/read')
     def chat_read(pid:str,body:ChatRead,request:Request):
         return chats.read(pid,user(request),body.last_id)
+
+    @app.post('/api/profiles/{pid}/assistant')
+    def support_assistant_reply(pid:str,body:AssistantQuery,request:Request):
+        actor=user(request)
+        if actor['role']!='customer':
+            raise CaseError('Trợ lý gợi ý hỗ trợ chỉ dành cho khách hàng.',403)
+        row=store.get(pid,actor)
+        state=json.loads(row['state_json'])
+        with store.connection() as c:
+            row['events']=[dict(r) for r in c.execute('SELECT kind,note,created FROM events WHERE profile_id=? ORDER BY created',(pid,))]
+            staff_row=(c.execute('SELECT display_name FROM users WHERE id=?',(row['assigned_id'],)).fetchone()
+                       if row['assigned_id'] else None)
+            if not staff_row:
+                staff_row=c.execute('''SELECT u.display_name FROM conversations t JOIN users u ON u.id=t.assigned_id
+                                       WHERE t.profile_id=?''',(pid,)).fetchone()
+        staff_name=staff_row['display_name'] if staff_row else None
+        try:
+            return support_assistant.answer_question(body.question,row,state,staff_name=staff_name)
+        except ValueError as exc:
+            raise CaseError(str(exc),400) from None
 
     @app.get('/api/calls/config')
     def call_config(request:Request):

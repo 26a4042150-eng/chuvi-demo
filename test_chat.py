@@ -1,6 +1,8 @@
 """Authenticated chat over HTTP/SQLite; no fabricated messages or agent replies."""
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 from fastapi.testclient import TestClient
 import test_portal as fixtures
 from chat_store import ChatStore
@@ -102,6 +104,80 @@ class TestChat(unittest.TestCase):
         other=f.new();other_base=f'/api/profiles/{other}/chat'
         f.a.post(other_base+'/open')
         self.assertEqual(f.a.post(other_base+'/read',json={'last_id':first['messages'][0]['id']}).status_code,400)
+
+    def test_ml_support_assistant_grounded_and_access_controlled(self):
+        f=self.f
+        # Step 0 draft: unconsented profile explains exact missing consent.
+        res0=f.a.post(f'/api/profiles/{self.pid}/assistant',json={'question':'Vì sao nút Tiếp tục bị mờ?'})
+        self.assertEqual(res0.status_code,200,res0.text)
+        body0=res0.json()
+        self.assertEqual(body0['intent'],'consent_disabled')
+        self.assertGreater(body0['confidence'],0.5)
+        self.assertIn('Bước 1',body0['answer'])
+        self.assertEqual(f.a.get(self.base).status_code,404)  # Assistant query must not open or emit chat messages.
+
+        # Completed profile + unaccented/paraphrased question: ML grounds answer with live score & status.
+        full_pid=f.complete()
+        res_paraphrase=f.a.post(f'/api/profiles/{full_pid}/assistant',json={'question':'sao chua bam gui ho so duoc'})
+        self.assertEqual(res_paraphrase.status_code,200,res_paraphrase.text)
+        body_full=res_paraphrase.json()
+        self.assertEqual(body_full['intent'],'review_submit')
+        self.assertIn('Gửi hồ sơ',body_full['answer'])
+        self.assertIn('90.00%',body_full['answer'])
+
+        res_ocr=f.a.post(f'/api/profiles/{full_pid}/assistant',json={'question':'Không đọc được thông tin giấy tờ'})
+        self.assertEqual(res_ocr.status_code,200)
+        self.assertIn('8 MB',res_ocr.json()['answer'])
+        self.assertIn('NGƯỜI MẪU',res_ocr.json()['answer'])
+
+        # Submit and request more info from staff -> assistant surfaces live needs_info guidance.
+        self.assertEqual(f.cmd(f.a,full_pid,'submit',agreed=True).status_code,200)
+        self.assertEqual(f.cmd(f.staff,full_pid,'receive').status_code,200)
+        self.assertEqual(f.cmd(f.staff,full_pid,'request_info',note='Ảnh mặt sau bị mờ góc').status_code,200)
+        res_needs=f.a.post(f'/api/profiles/{full_pid}/assistant',json={'question':'Nhân viên yêu cầu bổ sung thì làm gì?'})
+        self.assertEqual(res_needs.status_code,200)
+        self.assertIn('Ảnh mặt sau bị mờ góc',res_needs.json()['answer'])
+
+        # Strict isolation: another customer gets 404, staff gets 403, unauthenticated gets 401.
+        self.assertEqual(f.b.post(f'/api/profiles/{full_pid}/assistant',json={'question':'Hồ sơ đã gửi đang ở đâu?'}).status_code,404)
+        self.assertEqual(f.staff.post(f'/api/profiles/{full_pid}/assistant',json={'question':'Hồ sơ đã gửi đang ở đâu?'}).status_code,403)
+        with TestClient(f.app) as guest:
+            self.assertEqual(guest.post(f'/api/profiles/{full_pid}/assistant',json={'question':'Hồ sơ đã gửi đang ở đâu?'}).status_code,401)
+
+    def test_auto_ack_after_delay_and_skips_when_staff_replied(self):
+        f=self.f
+        self.assertEqual(f.a.post(self.base+'/open').status_code,200)
+        t0=time.time()
+        with patch('chat_store.time.time',return_value=t0):
+            self.assertEqual(self.send(f.a,'Xin chào, tôi cần hỗ trợ.','nonce_ack_first_001').status_code,200)
+            # Before delay elapses, no AI auto-reply yet.
+            early=f.a.get(self.base).json()['messages']
+            self.assertEqual(len(early),1)
+
+        # After delay (>= 6s) without staff reply, AI inserts one confirmation bubble.
+        with patch('chat_store.time.time',return_value=t0+7.0):
+            later=f.a.get(self.base).json()['messages']
+            self.assertEqual(len(later),2)
+            ack=later[1]
+            self.assertEqual(ack['role'],'assistant')
+            self.assertEqual(ack['display_name'],'Trợ lý AI ChủVí')
+            self.assertIn('đã được tiếp nhận và chuyển đến',ack['body'])
+            # Subsequent polls never duplicate the auto-ack and incremental polling reads smoothly.
+            again=f.a.get(self.base+'?after='+str(ack['id'])).json()['messages']
+            self.assertEqual(again,[])
+            self.assertEqual(len(f.a.get(self.base).json()['messages']),2)
+
+        # Separate profile where staff replies before delay expires -> no AI auto-ack added.
+        pid2=f.new();base2=f'/api/profiles/{pid2}/chat'
+        self.assertEqual(f.a.post(base2+'/open').status_code,200)
+        with patch('chat_store.time.time',return_value=t0):
+            self.assertEqual(f.a.post(base2+'/messages',json={'body':'Nhờ kiểm tra sớm','client_id':'nonce_ack_skip_001'}).status_code,200)
+            self.assertEqual(f.staff.post(base2+'/claim').status_code,200)
+            self.assertEqual(f.staff.post(base2+'/messages',json={'body':'Tôi đã tiếp nhận nhé','client_id':'nonce_ack_skip_002'}).status_code,200)
+        with patch('chat_store.time.time',return_value=t0+10.0):
+            msgs2=f.a.get(base2).json()['messages']
+            self.assertEqual(len(msgs2),2)
+            self.assertTrue(all(m['role']!='assistant' for m in msgs2))
 
 
 if __name__=='__main__':
