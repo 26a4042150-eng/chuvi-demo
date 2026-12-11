@@ -1,27 +1,117 @@
 'use strict';
-let callSession=null,callInboxBusy=false;
+let callSession=null,callInboxBusy=false,callHistorySequence=0,callHistorySignature='';
 const callEndLabels={no_answer:'Không có người trả lời.',declined:'Cuộc gọi đã bị từ chối.',cancelled:'Cuộc gọi đã được hủy.',hangup:'Cuộc gọi đã kết thúc.',disconnected:'Cuộc gọi kết thúc do mất kết nối.',access_changed:'Cuộc gọi kết thúc vì người phụ trách hồ sơ đã thay đổi.'};
+const callShortReasons={ringing:'Đang đổ chuông',accepted:'Đang gọi',no_answer:'Không trả lời',declined:'Đã từ chối',cancelled:'Đã hủy',hangup:'Đã kết thúc',disconnected:'Mất kết nối',access_changed:'Đổi phụ trách'};
+function formatCallClock(seconds){
+ const s=Math.max(0,Math.floor(Number(seconds)||0));
+ const h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;
+ const pad=n=>String(n).padStart(2,'0');
+ return h?`${pad(h)}:${pad(m)}:${pad(r)}`:`${pad(m)}:${pad(r)}`;
+}
+function formatCallMinutes(seconds){
+ const s=Math.max(0,Math.floor(Number(seconds)||0));
+ if(!s)return '0 phút';
+ const m=Math.floor(s/60),r=s%60;
+ if(m&&r)return `${m} phút ${r} giây`;
+ return m?`${m} phút`:`0 phút ${r} giây`;
+}
+function ensureCallTimerOrigin(state,serverDurationSec=0){
+ if(state&&state.timerOriginMs==null)state.timerOriginMs=Date.now()-Math.max(0,Number(serverDurationSec)||0)*1000;
+}
+function currentCallSeconds(state){
+ if(state?.timerOriginMs==null)return 0;
+ return Math.max(0,Math.floor((Date.now()-state.timerOriginMs)/1000));
+}
+function syncCallTimerUI(){
+ const state=callSession,timerEl=$('call-timer');
+ if(!state||state.timerOriginMs==null){if(timerEl&&!callSession&&!$('call-panel').dataset.lastCallId)timerEl.hidden=true;return;}
+ const clock=formatCallClock(currentCallSeconds(state));
+ if(timerEl){timerEl.hidden=false;timerEl.textContent=clock;}
+ if(state.connected)$('call-status').textContent='Đang trao đổi · '+clock;
+}
+function applyFinishedCallSummary(message,seconds,showDuration){
+ const timerEl=$('call-timer');
+ if(showDuration){
+  const sec=Math.max(0,Math.round(Number(seconds)||0));
+  const clock=formatCallClock(sec);
+  if(timerEl){timerEl.hidden=false;timerEl.textContent=clock;}
+  $('call-status').textContent=`${message} Thời lượng: ${clock} (${formatCallMinutes(sec)}).`;
+ }else{
+  if(timerEl){timerEl.hidden=true;timerEl.textContent='00:00';}
+  $('call-status').textContent=message;
+ }
+}
+function resetCallHistory(){
+ callHistorySequence++;callHistorySignature='';
+ if($('chat-call-history')){$('chat-call-history').hidden=true;$('chat-call-history').open=false;}
+ if($('chat-call-list'))$('chat-call-list').replaceChildren();
+}
+async function refreshCallHistory(pid){
+ if(!me||!pid||chatSession?.pid!==pid)return;
+ const actor=me.id,seq=++callHistorySequence;
+ try{
+  const data=await api(`/api/profiles/${pid}/calls`);
+  if(me?.id!==actor||seq!==callHistorySequence||chatSession?.pid!==pid)return;
+  const panel=$('chat-call-history'),summary=$('chat-call-summary'),list=$('chat-call-list');
+  if(!panel||!summary||!list)return;
+  const calls=data.calls||[];
+  const activeTick=calls.some(c=>c.status==='accepted')?Math.floor(Date.now()/1000):0;
+  const signature=JSON.stringify([calls.length,data.audio_duration_seconds,data.video_duration_seconds,calls.map(c=>[c.id,c.status,c.duration_seconds,c.reason]),activeTick]);
+  if(signature===callHistorySignature)return;
+  callHistorySignature=signature;
+  panel.hidden=false;
+  const audioCount=calls.filter(c=>c.mode==='audio').length;
+  const videoSec=data.video_duration_seconds||0,audioSec=data.audio_duration_seconds||0;
+  if(!calls.length){
+   summary.textContent='Thời lượng gọi thoại: 00:00 (0 phút)';
+   list.innerHTML='<p class="muted" style="margin:8px 0 0">Chưa có cuộc gọi thoại hoặc video nào trong hồ sơ này.</p>';
+   return;
+  }
+  const audioPart=`Gọi thoại: ${formatCallClock(audioSec)} (${formatCallMinutes(audioSec)}) · ${audioCount} cuộc`;
+  summary.textContent=videoSec?`${audioPart} · Video: ${formatCallMinutes(videoSec)}`:audioPart;
+  list.innerHTML=calls.map(c=>{
+   const modeLabel=c.mode==='video'?'Cuộc gọi video':'Cuộc gọi thoại';
+   const whoLabel=c.incoming?`${c.peer_name||'Đối tác'} gọi`:'Bạn gọi';
+   const answered=c.status==='accepted'||c.accepted_at!=null||c.duration_seconds>0;
+   const durText=c.status==='accepted'
+    ?`Đang gọi · ${formatCallClock(c.duration_seconds)}`
+    :answered
+     ?`${formatCallClock(c.duration_seconds)} (${formatCallMinutes(c.duration_seconds)})`
+     :(callShortReasons[c.reason||c.status]||'Không kết nối');
+   return `<div class="chat-call-item${answered?'':' is-missed'}"><div><strong>${esc(modeLabel)} · ${esc(whoLabel)}</strong><small>${esc(when(c.created))}</small></div><span class="chat-call-duration">${esc(durText)}</span></div>`;
+  }).join('');
+ }catch(_){/* Do not interrupt chat messaging on transient call-history errors. */}
+}
 function updateCallButtons(){
  for(const id of ['call-audio','call-video'])$(id).disabled=!chatSession||Boolean(callSession);
 }
 function releaseCall(state){
  clearTimeout(state.deadline);clearTimeout(state.disconnectTimer);
  state.local?.getTracks().forEach(track=>track.stop());
- if(state.pc){state.pc.onconnectionstatechange=null;state.pc.onicecandidate=null;state.pc.close();}
- for(const id of ['call-local','call-remote']){$(id).srcObject=null;}
+ if(state.pc){state.pc.onconnectionstatechange=null;state.pc.oniceconnectionstatechange=null;state.pc.onicecandidate=null;state.pc.close();}
+ for(const id of ['call-local','call-remote','call-remote-audio']){if($(id))$(id).srcObject=null;}
 }
-function finishCall(state,message){
+function finishCall(state,message,finalDuration=null){
  if(callSession!==state)return;
+ const hasStarted=finalDuration!=null?Boolean(state.accepted_at||state.timerOriginMs!=null||finalDuration>0):Boolean(state.accepted_at||state.timerOriginMs!=null);
+ const sec=finalDuration!=null?finalDuration:currentCallSeconds(state);
  releaseCall(state);callSession=null;
- $('call-status').textContent=message;$('call-accept').hidden=true;$('call-decline').hidden=true;
+ $('call-panel').dataset.lastCallId=state.id||'';
+ applyFinishedCallSummary(message,sec,hasStarted);
+ $('call-accept').hidden=true;$('call-decline').hidden=true;
  $('call-controls').hidden=true;$('call-media').hidden=true;$('call-close').hidden=false;$('call-play').hidden=true;
  updateCallButtons();
+ if(state.profile_id&&chatSession?.pid===state.profile_id)refreshCallHistory(state.profile_id);
 }
 function resetCalls(){
  if(callSession)releaseCall(callSession);
- callSession=null;$('call-panel').hidden=true;updateCallButtons();
+ callSession=null;delete $('call-panel').dataset.lastCallId;
+ if($('call-timer')){$('call-timer').hidden=true;$('call-timer').textContent='00:00';}
+ $('call-panel').hidden=true;updateCallButtons();
 }
 function displayCall(state){
+ delete $('call-panel').dataset.lastCallId;
+ if($('call-timer')){$('call-timer').hidden=true;$('call-timer').textContent='00:00';}
  $('call-panel').hidden=false;$('call-close').hidden=true;$('call-play').hidden=true;
  $('call-title').textContent=state.mode==='video'?'Cuộc gọi video':'Cuộc gọi thoại';
  $('call-peer').textContent=(state.peer_name||'Đang chuẩn bị cuộc gọi')+' · CV-'+state.profile_id.slice(0,8).toUpperCase();
@@ -44,7 +134,14 @@ async function captureCallMedia(state){
   throw Error('Cuộc gọi cần trình duyệt hỗ trợ camera, micrô và kết nối HTTPS hoặc localhost.');
  stopCamera();
  state.deadline=setTimeout(()=>{if(callSession===state)endCall('Chưa nhận được quyền sử dụng thiết bị. Bạn có thể gọi lại khi sẵn sàng.');},30000);
- const media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:state.mode==='video'?{width:{ideal:640},height:{ideal:480},facingMode:'user'}:false});
+ const videoCfg=state.mode==='video'?{width:{ideal:640},height:{ideal:480},facingMode:'user'}:false;
+ let media;
+ try{
+  media=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:videoCfg});
+ }catch(err){
+  if(!['OverconstrainedError','ConstraintNotSatisfiedError'].includes(err?.name))throw err;
+  media=await navigator.mediaDevices.getUserMedia({audio:true,video:state.mode==='video'});
+ }
  clearTimeout(state.deadline);
  if(callSession!==state){media.getTracks().forEach(track=>track.stop());return false;}
  state.local=media;$('call-local').srcObject=media;
@@ -56,9 +153,13 @@ async function startCall(mode){
  const state={profile_id:chatSession.pid,actor:me.id,mode,incoming:false,device:randomUUID(),status:'preparing',lastId:0,signals:Promise.resolve(),pendingIce:[]};
  callSession=state;displayCall(state);
  try{
-  // Check availability before asking for access to devices.
-  const thread=chatThreads.find(t=>t.profile_id===state.profile_id);
-  if(me.role==='customer'&&!thread?.staff_id)throw Error('Vui lòng chờ nhân viên tiếp nhận hỗ trợ trước khi gọi.');
+  // Check latest thread assignment before asking for device permissions.
+  if(me.role==='customer'){
+   await refreshChats().catch(()=>{});
+   if(callSession!==state)return;
+   const thread=chatThreads.find(t=>t.profile_id===state.profile_id);
+   if(!thread?.staff_id)throw Error('Chưa có nhân viên tiếp nhận hỗ trợ hồ sơ này. Vui lòng gửi hồ sơ hoặc chờ nhân viên bấm “Tiếp nhận hỗ trợ” trước khi gọi.');
+  }
   if(!await captureCallMedia(state))return;
   const data=await api(`/api/profiles/${state.profile_id}/calls`,{mode,device:state.device});
   if(callSession!==state){await api(`/api/calls/${data.id}/action`,{device:state.device,action:'end'});return;}
@@ -75,6 +176,7 @@ async function acceptCall(){
   const data=await api(`/api/calls/${state.id}/action`,{device:state.device,action:'accept'});
   if(callSession!==state)return;
   Object.assign(state,data);clearTimeout(state.deadline);
+  ensureCallTimerOrigin(state,data.duration_seconds);syncCallTimerUI();
   $('call-accept').hidden=true;$('call-decline').hidden=true;$('call-controls').hidden=false;
   $('call-status').textContent='Đang kết nối…';await preparePeer(state);
  }catch(error){if(callSession===state)await endCall(mediaError(error));}
@@ -82,8 +184,17 @@ async function acceptCall(){
 }
 async function endCall(message='Cuộc gọi đã kết thúc.'){
  const state=callSession;if(!state)return;
+ const cid=state.id,pid=state.profile_id,device=state.device;
  finishCall(state,message);
- if(state.id){try{await api(`/api/calls/${state.id}/action`,{device:state.device,action:'end'});}catch(error){/* Server leases also close abandoned calls. */}}
+ if(cid){
+  try{
+   const data=await api(`/api/calls/${cid}/action`,{device,action:'end'});
+   if(!callSession&&$('call-panel').dataset.lastCallId===cid&&data.accepted_at!=null){
+    applyFinishedCallSummary(message,data.duration_seconds,true);
+   }
+   if(pid&&chatSession?.pid===pid)refreshCallHistory(pid);
+  }catch(error){/* Server leases also close abandoned calls. */}
+ }
 }
 function sendSignal(state,kind,payload){
  const body={device:state.device,nonce:randomUUID(),kind,payload};
@@ -102,23 +213,28 @@ async function preparePeer(state){
  state.preparingPeer=(async()=>{
   const config=await api('/api/calls/config');if(callSession!==state)return;
   const pc=new RTCPeerConnection(config);state.pc=pc;
-  state.remote=new MediaStream();$('call-remote').srcObject=state.remote;
+  state.remote=new MediaStream();$('call-remote').srcObject=state.remote;if($('call-remote-audio'))$('call-remote-audio').srcObject=state.remote;
   pc.ontrack=event=>{
    if(callSession!==state)return;
    state.remote.addTrack(event.track);
-   $('call-remote').play().catch(()=>{if(callSession===state)$('call-play').hidden=false;});
+   const audioEl=$('call-remote-audio');
+   const player=(state.mode==='audio'&&audioEl)?audioEl:$('call-remote');
+   player.play().catch(()=>{if(callSession===state)$('call-play').hidden=false;});
   };
   pc.onicecandidate=event=>{if(event.candidate&&callSession===state)sendSignal(state,'candidate',event.candidate.toJSON());};
-  pc.onconnectionstatechange=()=>{
+  const handleState=()=>{
    if(callSession!==state)return;
-   if(pc.connectionState==='connected'){
-    clearTimeout(state.deadline);clearTimeout(state.disconnectTimer);$('call-status').textContent='Đang trao đổi';
-   }else if(pc.connectionState==='failed')endCall('Không kết nối được cuộc gọi. Kiểm tra mạng rồi thử lại.');
-   else if(pc.connectionState==='disconnected'){
-    $('call-status').textContent='Kết nối bị gián đoạn…';clearTimeout(state.disconnectTimer);
+   const conn=pc.connectionState||'',ice=pc.iceConnectionState||'';
+   if(conn==='connected'||ice==='connected'||ice==='completed'){
+    clearTimeout(state.deadline);clearTimeout(state.disconnectTimer);
+    state.connected=true;ensureCallTimerOrigin(state,state.duration_seconds);syncCallTimerUI();
+   }else if(conn==='failed'||ice==='failed')endCall('Không kết nối được cuộc gọi. Kiểm tra mạng rồi thử lại.');
+   else if(conn==='disconnected'||ice==='disconnected'){
+    state.connected=false;$('call-status').textContent='Kết nối bị gián đoạn…';clearTimeout(state.disconnectTimer);
     state.disconnectTimer=setTimeout(()=>{if(callSession===state)endCall('Cuộc gọi kết thúc do mất kết nối.');},12000);
    }
   };
+  pc.onconnectionstatechange=handleState;pc.oniceconnectionstatechange=handleState;
   for(const track of state.local.getTracks())pc.addTrack(track,state.local);
   clearTimeout(state.deadline);state.deadline=setTimeout(()=>{if(callSession===state)endCall('Không thiết lập được kết nối. Kiểm tra mạng rồi gọi lại.');},30000);
   if(!state.incoming){await pc.setLocalDescription(await pc.createOffer());if(callSession===state)await sendSignal(state,'offer',pc.localDescription.toJSON());}
@@ -128,10 +244,11 @@ async function preparePeer(state){
 async function consumeSignal(state,signal){
  const pc=state.pc;
  if(signal.kind==='candidate'){
-  if(pc.remoteDescription)await pc.addIceCandidate(signal.payload);else state.pendingIce.push(signal.payload);
+  if(pc.remoteDescription){try{await pc.addIceCandidate(signal.payload);}catch(_){}}
+  else state.pendingIce.push(signal.payload);
  }else{
   await pc.setRemoteDescription(signal.payload);
-  for(const candidate of state.pendingIce)await pc.addIceCandidate(candidate);
+  for(const candidate of state.pendingIce){try{await pc.addIceCandidate(candidate);}catch(_){}}
   state.pendingIce=[];
   if(signal.kind==='offer'){
    await pc.setLocalDescription(await pc.createAnswer());
@@ -145,7 +262,8 @@ async function pollCall(){
  try{
   const data=await api(`/api/calls/${state.id}?device=${encodeURIComponent(state.device)}&after=${state.lastId}`);
   if(callSession!==state)return;
-  if(data.status==='ended'){finishCall(state,callEndLabels[data.reason]||'Cuộc gọi đã kết thúc.');return;}
+  if(data.accepted_at!=null)state.accepted_at=data.accepted_at;
+  if(data.status==='ended'){finishCall(state,callEndLabels[data.reason]||'Cuộc gọi đã kết thúc.',data.duration_seconds);return;}
   state.status=data.status;
   if(!state.incoming||state.status==='accepted'){
    if(!state.heartbeat||Date.now()-state.heartbeat>8000){await api(`/api/calls/${state.id}/action`,{device:state.device,action:'heartbeat'});state.heartbeat=Date.now();}
@@ -153,6 +271,7 @@ async function pollCall(){
   if(callSession!==state)return;
   if(state.status==='accepted'){
    if(!state.local){finishCall(state,'Cuộc gọi đã được nhận ở cửa sổ khác.');return;}
+   ensureCallTimerOrigin(state,data.duration_seconds);syncCallTimerUI();
    if(!state.pc)$('call-status').textContent='Đang kết nối…';
    await preparePeer(state);
    for(const signal of data.signals){if(callSession!==state)return;await consumeSignal(state,signal);state.lastId=signal.id;}
@@ -192,11 +311,11 @@ function initCalls(){
   const enabled=!tracks[0].enabled;tracks.forEach(track=>track.enabled=enabled);
   $('call-camera-toggle').textContent=enabled?'Tắt camera':'Bật camera';$('call-camera-toggle').setAttribute('aria-pressed',String(!enabled));
  };
- $('call-play').onclick=()=>{$('call-remote').play().then(()=>{$('call-play').hidden=true;}).catch(()=>{});};
+ $('call-play').onclick=()=>{const audioEl=$('call-remote-audio');const player=(callSession?.mode==='audio'&&audioEl)?audioEl:$('call-remote');player.play().then(()=>{$('call-play').hidden=true;}).catch(()=>{});};
  window.addEventListener('pagehide',()=>{
   const state=callSession;if(!state)return;releaseCall(state);
   if(state.id)fetch(`/api/calls/${state.id}/action`,{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json','X-CSRF-Token':me?.csrf||''},body:JSON.stringify({device:state.device,action:'end'})}).catch(()=>{});
  });
- setInterval(()=>{pollCall();pollCallInbox();},1000);
+ setInterval(()=>{syncCallTimerUI();pollCall();pollCallInbox();},1000);
  updateCallButtons();
 }

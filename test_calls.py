@@ -105,5 +105,54 @@ class TestCalls(unittest.TestCase):
         self.assertEqual(self.f.a.get(f'/api/calls/{cid}?device={self.caller}').json()['reason'],'access_changed')
         self.assertEqual(self.f.staff.get(f'/api/calls/{cid}?device={self.callee}').status_code,404)
 
+    def test_localhost_config_uses_direct_ice_candidates(self):
+        with TestClient(self.f.app,base_url='http://127.0.0.1:7861') as local_client:
+            self.assertEqual(local_client.post('/api/login',json={'username':'customer_a','password':fixtures.PASSWORD}).status_code,200)
+            res=local_client.get('/api/calls/config')
+            self.assertEqual(res.status_code,200)
+            self.assertEqual(res.json(),{'iceServers':[]})
+
+    def test_call_duration_and_history_minutes(self):
+        self.f.staff.post(self.base+'/chat/claim')
+        with TestClient(self.f.app) as guest:
+            self.assertEqual(guest.get(self.base+'/calls').status_code,401)
+        for other in [self.f.b,self.f.staff2]:
+            self.assertEqual(other.get(self.base+'/calls').status_code,404)
+        empty=self.f.a.get(self.base+'/calls').json()
+        self.assertEqual(empty['calls'],[])
+        self.assertEqual(empty['audio_duration_seconds'],0)
+        self.assertEqual(empty['audio_duration_minutes'],0.0)
+
+        # Unanswered audio call stays at 0 seconds.
+        cid0=self.start(mode='audio',device='caller_dur_00001').json()['id']
+        cancelled=self.action(cid0,'end',self.f.a,'caller_dur_00001').json()
+        self.assertEqual(cancelled['duration_seconds'],0)
+        self.assertIsNone(cancelled['accepted_at'])
+        self.assertIsNotNone(cancelled['ended_at'])
+
+        # Accepted audio call of 125s and video call of 60s aggregate cleanly.
+        cid1=self.start(mode='audio',device='caller_dur_00002').json()['id']
+        self.assertEqual(self.action(cid1,'accept',device='callee_dur_00002').status_code,200)
+        with self.f.store.connection() as c:
+            c.execute('UPDATE calls SET accepted_at=accepted_at-125 WHERE id=?',(cid1,))
+        live=self.f.a.get(f'/api/calls/{cid1}?device=caller_dur_00002').json()
+        self.assertGreaterEqual(live['duration_seconds'],125)
+        ended1=self.action(cid1,'end',self.f.a,'caller_dur_00002').json()
+        self.assertIn(ended1['duration_seconds'],(125,126))
+
+        cid2=self.start(mode='video',device='caller_dur_00003').json()['id']
+        self.assertEqual(self.action(cid2,'accept',device='callee_dur_00003').status_code,200)
+        with self.f.store.connection() as c:
+            c.execute('UPDATE calls SET accepted_at=accepted_at-60 WHERE id=?',(cid2,))
+        ended2=self.action(cid2,'end',self.f.a,'caller_dur_00003').json()
+        self.assertIn(ended2['duration_seconds'],(60,61))
+
+        hist=self.f.staff.get(self.base+'/calls').json()
+        self.assertEqual(len(hist['calls']),3)
+        self.assertEqual(hist['audio_duration_seconds'],ended1['duration_seconds'])
+        self.assertEqual(hist['audio_duration_minutes'],round(ended1['duration_seconds']/60.0,2))
+        self.assertEqual(hist['video_duration_seconds'],ended2['duration_seconds'])
+        self.assertEqual(hist['total_duration_seconds'],ended1['duration_seconds']+ended2['duration_seconds'])
+
 
 if __name__=='__main__':unittest.main()

@@ -123,7 +123,7 @@ function renderChatMenu(){
  function closeChat(){
   if(chatSession){const key=chatSession.actor+':'+chatSession.pid;const draft=chatDrafts.get(key)||{};chatDrafts.set(key,{...draft,body:$('chat-input').value});}
   chatSession=null;chatGeneration++;chatHelpSequence++;$('chat-panel').hidden=true;$('chat-messages').replaceChildren();$('chat-error').textContent='';$('chat-input').value='';
-  $('chat-help').hidden=true;closeHelpAnswer();
+  $('chat-help').hidden=true;closeHelpAnswer();resetCallHistory();
   updateChatLauncher();
  }
 function resetChats(){closeChat();chatDrafts.clear();chatThreads=[];chatInboxSequence++;chatInboxSignature='';$('chat-threads').replaceChildren();$('chat-menu').hidden=true;updateChatLauncher();}
@@ -150,6 +150,7 @@ async function openChat(pid,action='open'){
  $('chat-connection').textContent='Đang kết nối…';$('chat-messages').innerHTML='<p class="chat-empty">Chưa có tin nhắn. Bạn có thể gửi nội dung cần hỗ trợ tại đây.</p>';
  $('chat-new-messages').hidden=true;$('chat-send').disabled=false;$('chat-input').disabled=false;
  $('chat-input').value=chatDrafts.get(actor+':'+pid)?.body||'';clearFieldError($('chat-input'));
+ refreshCallHistory(pid);
  if(me.role==='customer'&&current?.id!==pid){try{state.helpProfile=await api('/api/profiles/'+pid);}catch(error){if(chatSession===state)$('chat-error').textContent=error.message;}}
  if(chatSession!==state)return;syncChatHelp(true);
  await pollChat();if(chatSession===state)(me.role==='customer'?$('chat-help-questions').querySelector('button')||$('chat-input'):$('chat-input')).focus({preventScroll:true});
@@ -183,6 +184,7 @@ async function pollChat(){
   $('chat-connection').textContent='Đã kết nối · Tự cập nhật mỗi 2 giây';
   const log=$('chat-messages');
   if(state.lastId>state.readId&&!document.hidden&&log.scrollHeight-log.scrollTop-log.clientHeight<75){await api(`/api/profiles/${state.pid}/chat/read`,{last_id:state.lastId});state.readId=state.lastId;}
+  refreshCallHistory(state.pid);
  }catch(error){if(chatSession!==state)return;if(error.status===404){$('chat-error').textContent=error.message;$('chat-input').disabled=true;$('chat-send').disabled=true;chatSession=null;}else $('chat-connection').textContent='Kết nối bị gián đoạn. Đang thử kết nối lại…';}
  finally{state.busy=false;}
 }

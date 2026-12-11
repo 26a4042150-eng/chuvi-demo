@@ -610,12 +610,19 @@ $('login').onsubmit=e=>{
   try{
    if(remember)localStorage.setItem(REMEMBER_USER_KEY,String(raw.username||'').trim());
    else localStorage.removeItem(REMEMBER_USER_KEY);
+   localStorage.setItem('chuvi_auth_epoch',String(Date.now()));
   }catch(_){}
   e.target.reset();resetPasswordToggles(e.target);restoreRememberedLogin();await boot(true);
  });
 };
 $('register').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));safe(async()=>{await api('/api/register',data);e.target.reset();resetPasswordToggles(e.target);say('Đã tạo tài khoản. Bạn có thể đăng nhập.');});};
-$('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;await endCall();await api('/api/logout',{});me=null;history.replaceState(null,'','#/ho-so');showAuth();restoreRememberedLogin();});
+$('logout').onclick=()=>safe(async()=>{if(!await confirmLeaveDraft())return;await endCall();await api('/api/logout',{});try{localStorage.setItem('chuvi_auth_epoch',String(Date.now()));}catch(_){}me=null;history.replaceState(null,'','#/ho-so');showAuth();restoreRememberedLogin();});
+window.addEventListener('storage',async e=>{
+ if(e.key!=='chuvi_auth_epoch')return;
+ const prevId=me?.id||null;
+ await boot(true);
+ if(prevId&&me?.id&&me.id!==prevId)say(`Phiên đăng nhập đã chuyển sang ${identityLabel(me)} vì tab thường dùng chung cookie. Hãy mở cửa sổ Ẩn danh (Ctrl+Shift+N) hoặc trình duyệt khác để test 2 tài khoản cùng lúc.`,'warning',12000);
+});
 $('select-profiles').onclick=()=>{selectingProfiles=!selectingProfiles;selectedProfiles.clear();renderProfileRows();};
 $('delete-selected').onclick=openDeleteProfiles;
 $('new-profile').onclick=()=>safe(createProfile);

@@ -302,11 +302,17 @@ def create_app(data_dir=None,portal_port=7861):
     @app.get('/api/calls/config')
     def call_config(request:Request):
         user(request)
+        if not os.environ.get('CHUVI_ICE_SERVERS') and request.url.hostname in ('127.0.0.1','localhost','::1'):
+            return {'iceServers':[]}
         return {'iceServers':app.state.ice_servers}
 
     @app.get('/api/calls')
     def call_list(request:Request):
         return {'calls':calls.active(user(request))}
+
+    @app.get('/api/profiles/{pid}/calls')
+    def call_history(pid:str,request:Request):
+        return calls.history(pid,user(request))
 
     @app.post('/api/profiles/{pid}/calls')
     def call_start(pid:str,body:CallStart,request:Request):
