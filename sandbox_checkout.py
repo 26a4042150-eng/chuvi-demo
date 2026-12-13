@@ -3,6 +3,8 @@ import html
 import ipaddress
 import re
 import socket
+import subprocess
+import os
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import HTMLResponse
 from case_store import CaseError
@@ -10,11 +12,30 @@ from case_store import CaseError
 
 def lan_address():
     """Select a private IPv4 address; never expose the authenticated portal."""
+    networks=[ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
+    def private(value):
+        try:
+            return any(ipaddress.ip_address(value) in net for net in networks)
+        except ValueError:
+            return False
+    # The Windows routing table identifies the actual LAN adapter, rather
+    # than a VPN or stale hostname address. Only consider active default routes.
+    if os.name=='nt':
+        try:
+            table=subprocess.check_output(['route','print','-4'],timeout=3,encoding='ascii',errors='replace')
+            routes=[]
+            for line in table.splitlines():
+                fields=line.split()
+                if len(fields)==5 and fields[:2]==['0.0.0.0','0.0.0.0'] and private(fields[2]) and private(fields[3]) and fields[4].isdigit():
+                    routes.append((int(fields[4]),fields[3]))
+            if routes:
+                return min(routes)[1]
+        except (OSError,subprocess.SubprocessError):
+            pass
     try:
         candidates=socket.gethostbyname_ex(socket.gethostname())[2]
-        networks=[ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')]
         for candidate in candidates:
-            if any(ipaddress.ip_address(candidate) in net for net in networks):
+            if private(candidate):
                 return candidate
     except OSError:
         pass

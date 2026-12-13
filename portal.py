@@ -382,14 +382,15 @@ def create_app(data_dir=None,portal_port=7861):
         store.create_payment(pid,actor,body.revision,body.agreed,'demo')
         return profile_detail(pid,actor)
 
-    def demo_checkout_url(pid,request):
+    def demo_checkout_url(pid,request,for_qr=False):
         actor=user(request)
         if payment_config['enabled']:
             raise CaseError('Mã QR do VNPay Sandbox cung cấp.',409)
         token=store.demo_checkout_token(pid,actor)
         if not token:
             raise CaseError('Hãy bắt đầu giao dịch hoặc tạo mã QR mới.',409)
-        base=app.state.checkout_base_url or str(request.base_url).rstrip('/')
+        # Opening on this computer must not depend on the Wi-Fi address.
+        base=(app.state.checkout_base_url if for_qr else None) or str(request.base_url).rstrip('/')
         return base+'/checkout/'+token
 
     @app.get('/api/profiles/{pid}/payment/demo/open')
@@ -401,7 +402,7 @@ def create_app(data_dir=None,portal_port=7861):
         import io
         import qrcode
         # The QR opens only the Sandbox checkout page, never a real transfer.
-        payload=demo_checkout_url(pid,request)
+        payload=demo_checkout_url(pid,request,for_qr=True)
         output=io.BytesIO()
         qrcode.make(payload,error_correction=qrcode.constants.ERROR_CORRECT_L,box_size=10,border=4).save(output,format='PNG')
         return Response(output.getvalue(),media_type='image/png',headers={'Cache-Control':'no-store'})

@@ -387,6 +387,20 @@ class TestPortal(unittest.TestCase):
         self.assertEqual(payload,self.a.get(f'/api/profiles/{pid}/payment/demo/open',follow_redirects=False).headers['location'])
         self.assertIn('ChủVí Bank',self.b.get(payload).text)
         self.assertEqual(self.store.get(pid,self.actor(self.a))['status'],'approved')
+        self.app.state.checkout_base_url='http://172.16.7.80:7862'
+        qr=self.a.get(endpoint)
+        pixels=cv2.imdecode(np.frombuffer(qr.content,dtype=np.uint8),cv2.IMREAD_GRAYSCALE)
+        lan_payload,_,_=cv2.QRCodeDetector().detectAndDecode(pixels)
+        self.assertEqual(lan_payload,payload.replace('http://testserver','http://172.16.7.80:7862'))
+        opened=self.a.get(f'/api/profiles/{pid}/payment/demo/open',follow_redirects=False)
+        self.assertEqual(opened.headers['location'],payload)
+        self.assertEqual(self.a.get(opened.headers['location']).status_code,200)
+
+    def test_lan_address_prefers_windows_default_route_over_vpn(self):
+        import sandbox_checkout
+        table='''\n 0.0.0.0 0.0.0.0 192.0.2.1 172.16.0.2 1\n 0.0.0.0 0.0.0.0 172.16.7.1 172.16.7.80 35\n'''
+        with patch.object(sandbox_checkout.os,'name','nt'),patch.object(sandbox_checkout.subprocess,'check_output',return_value=table),patch.object(sandbox_checkout.socket,'gethostbyname_ex',return_value=('',[],['172.16.0.2'])):
+            self.assertEqual(sandbox_checkout.lan_address(),'172.16.7.80')
 
     def test_pending_payment_is_removed_with_profile(self):
         pid=self.approved_for_payment()
